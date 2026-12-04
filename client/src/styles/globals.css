@@ -1,0 +1,61 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --bg-primary: #F7F5EF;
+    --bg-surface: #FFFFFF;
+    --bg-subtle: #EDEAE1;
+    --text-primary: #242824;
+    --text-muted: #777B72;
+    --text-subtle: #9A9E95;
+    --border-subtle: #E3E0D6;
+    --border-strong: #CDC9BD;
+    --brand-forest: #244C3B;
+    --brand-sage: #A7B9A1;
+    --brand-terracotta: #C98569;
+    --color-success: #2E6B4F;
+    --color-warning: #C98569;
+    --color-danger: #B8473D;
+  }
+
+  body {
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
+    font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    min-height: 100vh;
+    letter-spacing: -0.01em;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    color: var(--text-primary);
+    letter-spacing: -0.02em;
+  }
+}
+
+@layer utilities {
+  .editorial-title {
+    font-family: 'Instrument Serif', Georgia, serif;
+    font-weight: 400;
+    line-height: 1.08;
+    letter-spacing: -0.03em;
+  }
+
+  .warm-nav {
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    background-color: rgba(247, 245, 239, 0.92);
+  }
+
+  .paper-surface {
+    background-color: #FFFFFF;
+    border: 1px solid #E3E0D6;
+  }
+
+  .natural-shadow {
+    box-shadow: 0 4px 20px -2px rgba(36, 40, 36, 0.05);
+  }
+}

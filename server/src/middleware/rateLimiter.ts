@@ -1,0 +1,31 @@
+import rateLimit from 'express-rate-limit';
+import { Request, Response } from 'express';
+import { sendError } from '../utils/response.js';
+import { env } from '../config/env.js';
+
+const standardLimiterHandler = (_req: Request, res: Response) => {
+  return sendError(
+    res,
+    'RATE_LIMIT_EXCEEDED',
+    'Too many requests. Please slow down and try again later.',
+    429
+  );
+};
+
+// Global rate limiter: 300 requests per 15 mins per IP
+export const globalLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: env.NODE_ENV === 'test' ? 10000 : 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: standardLimiterHandler,
+});
+
+// Auth endpoints rate limiter: 10 requests per minute per IP
+export const authLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: env.NODE_ENV === 'test' ? 1000 : 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: standardLimiterHandler,
+});
