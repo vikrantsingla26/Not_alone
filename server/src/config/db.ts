@@ -2,9 +2,14 @@ import mongoose from 'mongoose';
 import { env } from './env.js';
 
 export const connectDB = async (): Promise<void> => {
+  const isLocalUri =
+    env.MONGODB_URI.includes('127.0.0.1') || env.MONGODB_URI.includes('localhost');
+
   try {
     mongoose.set('strictQuery', true);
-    await mongoose.connect(env.MONGODB_URI, { serverSelectionTimeoutMS: 2000 });
+    await mongoose.connect(env.MONGODB_URI, {
+      serverSelectionTimeoutMS: isLocalUri ? 2000 : 10000,
+    });
     console.log(`✅ MongoDB connected successfully to ${mongoose.connection.host}`);
   } catch (error) {
     if (env.NODE_ENV === 'development') {
