@@ -26,6 +26,10 @@ export const updateUserRoleSchema = z.object({
   role: z.enum(['student', 'ambassador']),
 });
 
+export const updateCommunityRoleSchema = z.object({
+  canCreateCommunity: z.boolean(),
+});
+
 export const listAdminReportsQuerySchema = z.object({
   status: z.enum(['open', 'reviewing', 'resolved', 'dismissed', 'all']).optional(),
   page: z.coerce.number().int().min(1).default(1),

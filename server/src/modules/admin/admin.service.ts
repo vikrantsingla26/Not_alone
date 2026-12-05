@@ -112,7 +112,9 @@ export class AdminService {
 
     const [users, total] = await Promise.all([
       User.find(filter)
-        .select('name email department year location.zone role isSuspended deletedAt createdAt')
+        .select(
+          'name email department year location.zone role canCreateCommunity isSuspended deletedAt createdAt'
+        )
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)
@@ -128,6 +130,7 @@ export class AdminService {
       year: u.year || '',
       zone: u.location?.zone ?? null,
       role: u.role,
+      canCreateCommunity: Boolean(u.canCreateCommunity),
       status: u.deletedAt ? 'deleted' : u.isSuspended ? 'suspended' : 'active',
       createdAt: u.createdAt,
     }));
@@ -268,6 +271,56 @@ export class AdminService {
     return {
       id: target._id.toString(),
       role: target.role,
+    };
+  }
+
+  public async updateCommunityRole(
+    targetUserId: string,
+    actorId: string,
+    canCreateCommunity: boolean,
+    ip?: string
+  ) {
+    if (targetUserId === actorId) {
+      throw new AppError(
+        'Admins always have community creation access',
+        400,
+        'INVALID_ACTION'
+      );
+    }
+
+    const target = await User.findById(targetUserId);
+    if (!target || target.deletedAt) {
+      throw new AppError('User not found', 404, 'USER_NOT_FOUND');
+    }
+
+    if (target.role === 'admin') {
+      throw new AppError(
+        'Admins always have community creation access',
+        403,
+        'CANNOT_MODIFY_ADMIN'
+      );
+    }
+
+    const previousValue = Boolean(target.canCreateCommunity);
+    target.canCreateCommunity = canCreateCommunity;
+    await target.save();
+
+    await createAuditLog({
+      action: 'ADMIN_COMMUNITY_ROLE_UPDATED',
+      actor: new Types.ObjectId(actorId),
+      targetType: 'User',
+      targetId: target._id.toString(),
+      ip,
+      metadata: {
+        previousValue,
+        canCreateCommunity,
+        email: target.email,
+      },
+    });
+
+    return {
+      id: target._id.toString(),
+      canCreateCommunity: target.canCreateCommunity,
     };
   }
 

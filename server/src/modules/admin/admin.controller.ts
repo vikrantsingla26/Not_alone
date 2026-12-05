@@ -99,6 +99,28 @@ export class AdminController {
     }
   }
 
+  public async updateCommunityRole(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      if (!req.user) {
+        sendError(res, 'UNAUTHORIZED', 'Authentication required', 401);
+        return;
+      }
+      const result = await adminService.updateCommunityRole(
+        req.params.id as string,
+        req.user._id.toString(),
+        req.body.canCreateCommunity,
+        req.ip
+      );
+      sendSuccess(res, result, 'Community creator role updated');
+    } catch (error) {
+      next(error);
+    }
+  }
+
   public async listReports(
     req: AuthenticatedRequest,
     res: Response,

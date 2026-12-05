@@ -75,6 +75,10 @@ const UserSchema = new Schema<IUserDocument>(
       default: 'student',
       index: true,
     },
+    canCreateCommunity: {
+      type: Boolean,
+      default: false,
+    },
     isSuspended: {
       type: Boolean,
       default: false,

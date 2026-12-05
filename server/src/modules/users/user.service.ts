@@ -3,6 +3,7 @@ import { User, IUserDocument } from './user.model.js';
 import { RefreshTokenSession } from '../auth/refreshToken.model.js';
 import { Connection } from '../social/connection.model.js';
 import { Message } from '../social/message.model.js';
+import { Community } from '../communities/community.model.js';
 import { createAuditLog } from '../audit/audit.model.js';
 import { AppError } from '../../middleware/errorHandler.js';
 import { validateImageMagicBytes } from '../../utils/fileValidation.js';
@@ -192,15 +193,20 @@ export class UserService {
     user.location = { zone: null };
     user.deletedAt = new Date();
     user.isSuspended = false;
+    user.canCreateCommunity = false;
 
     await user.save();
 
-    // 3. Delete user's Connection docs and Message docs (sender = user)
+    // 3. Delete user's Connection docs, Message docs (sender = user), and remove from Communities
     const [deletedConnections, deletedMessages] = await Promise.all([
       Connection.deleteMany({
         $or: [{ requester: user._id }, { recipient: user._id }],
       }),
       Message.deleteMany({ sender: user._id }),
+      Community.updateMany(
+        { members: user._id },
+        { $pull: { members: user._id } }
+      ),
     ]);
 
     // 4. Invalidate all sessions

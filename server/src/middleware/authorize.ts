@@ -82,3 +82,48 @@ export const requireAdmin = async (
     return next(err);
   }
 };
+
+/**
+ * Reloads user from MongoDB and requires either admin role OR explicit
+ * community creation permission granted by an admin.
+ */
+export const requireCommunityCreator = async (
+  req: AuthenticatedRequest,
+  _res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    if (!req.user?._id) {
+      return next(new AppError('Authentication required', 401, 'UNAUTHORIZED'));
+    }
+
+    const freshUser = await User.findById(req.user._id);
+    if (!freshUser || freshUser.deletedAt || freshUser.isSuspended) {
+      return next(new AppError('Account inactive or suspended', 403, 'FORBIDDEN'));
+    }
+
+    if (freshUser.role !== 'admin' && !freshUser.canCreateCommunity) {
+      await createAuditLog({
+        action: 'COMMUNITY_CREATE_DENIED',
+        actor: freshUser._id,
+        ip: req.ip,
+        metadata: {
+          path: req.originalUrl,
+          role: freshUser.role,
+        },
+      });
+      return next(
+        new AppError(
+          'Forbidden: Community creation permission required from an admin',
+          403,
+          'FORBIDDEN'
+        )
+      );
+    }
+
+    req.user = freshUser;
+    return next();
+  } catch (err) {
+    return next(err);
+  }
+};

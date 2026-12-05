@@ -12,6 +12,7 @@ import {
   Eye,
   Ban,
   CheckCircle2,
+  Trash2,
 } from 'lucide-react';
 import { api, ApiError } from '../../lib/api.js';
 import { ZONES } from '../../constants/zones.js';
@@ -32,6 +33,8 @@ import { ToastContainer, ToastType } from '../../components/ui/Toast.js';
 import { EventItem } from '../events/EventsDiscoveryPage.js';
 import { EventForm, EventFormValues } from '../events/EventForm.js';
 import { EventCategory, VerifiedVenue } from '../../constants/venues.js';
+import { CommunityItem } from '../communities/types.js';
+import { CreateCommunityModal } from '../communities/CreateCommunityModal.js';
 
 interface AdminStats {
   totalUsers: number;
@@ -51,6 +54,7 @@ interface AdminUserRow {
   year: string;
   zone: string | null;
   role: 'student' | 'ambassador' | 'admin';
+  canCreateCommunity: boolean;
   status: 'active' | 'suspended' | 'deleted';
   createdAt: string;
 }
@@ -221,6 +225,30 @@ export const AdminDashboardPage: React.FC = () => {
     }
   }, []);
 
+  // Communities tab state
+  const [communities, setCommunities] = useState<CommunityItem[]>([]);
+  const [communitiesLoading, setCommunitiesLoading] = useState(false);
+  const [communitiesError, setCommunitiesError] = useState<string | null>(null);
+  const [communityModalOpen, setCommunityModalOpen] = useState(false);
+  const [deleteCommunityTarget, setDeleteCommunityTarget] =
+    useState<CommunityItem | null>(null);
+  const [deletingCommunity, setDeletingCommunity] = useState(false);
+
+  const fetchCommunities = useCallback(async () => {
+    setCommunitiesLoading(true);
+    setCommunitiesError(null);
+    try {
+      const res = await api.get<CommunityItem[]>('/communities');
+      setCommunities(res.data || []);
+    } catch (err) {
+      setCommunitiesError(
+        err instanceof ApiError ? err.message : 'Failed to load communities'
+      );
+    } finally {
+      setCommunitiesLoading(false);
+    }
+  }, []);
+
   // Announcements tab state
   const [announcements, setAnnouncements] = useState<AnnouncementRow[]>([]);
   const [annLoading, setAnnLoading] = useState(false);
@@ -276,9 +304,18 @@ export const AdminDashboardPage: React.FC = () => {
     if (activeTab === 'users') fetchUsers();
     else if (activeTab === 'reports') fetchReports();
     else if (activeTab === 'events') fetchEvents();
+    else if (activeTab === 'communities') fetchCommunities();
     else if (activeTab === 'announcements') fetchAnnouncements();
     else if (activeTab === 'audit') fetchAudit();
-  }, [activeTab, fetchUsers, fetchReports, fetchEvents, fetchAnnouncements, fetchAudit]);
+  }, [
+    activeTab,
+    fetchUsers,
+    fetchReports,
+    fetchEvents,
+    fetchCommunities,
+    fetchAnnouncements,
+    fetchAudit,
+  ]);
 
   // User Actions
   const handleSuspendSubmit = async (e: React.FormEvent) => {
@@ -319,6 +356,50 @@ export const AdminDashboardPage: React.FC = () => {
       fetchUsers();
     } catch (err) {
       addToast('error', err instanceof ApiError ? err.message : 'Role update failed.');
+    }
+  };
+
+  const handleToggleCommunityCreator = async (u: AdminUserRow) => {
+    const nextAllowed = !u.canCreateCommunity;
+    try {
+      await api.patch(`/admin/users/${u.id}/community-role`, {
+        canCreateCommunity: nextAllowed,
+      });
+      addToast(
+        'success',
+        nextAllowed
+          ? `${u.name} can now create communities.`
+          : `Revoked community creation permission from ${u.name}.`
+      );
+      fetchUsers();
+    } catch (err) {
+      addToast(
+        'error',
+        err instanceof ApiError ? err.message : 'Community role update failed.'
+      );
+    }
+  };
+
+  const handleRemoveCommunity = async () => {
+    if (!deleteCommunityTarget) return;
+    setDeletingCommunity(true);
+    try {
+      await api.delete(`/communities/${deleteCommunityTarget.id}`);
+      setCommunities((prev) =>
+        prev.filter((c) => c.id !== deleteCommunityTarget.id)
+      );
+      addToast(
+        'success',
+        `Removed community "${deleteCommunityTarget.name}".`
+      );
+      setDeleteCommunityTarget(null);
+    } catch (err) {
+      addToast(
+        'error',
+        err instanceof ApiError ? err.message : 'Failed to remove community.'
+      );
+    } finally {
+      setDeletingCommunity(false);
     }
   };
 
@@ -451,6 +532,7 @@ export const AdminDashboardPage: React.FC = () => {
             { id: 'users', label: 'Users' },
             { id: 'reports', label: 'Reports', count: stats?.pendingReports },
             { id: 'events', label: 'Events' },
+            { id: 'communities', label: 'Communities' },
             { id: 'announcements', label: 'Announcements' },
             { id: 'audit', label: 'Audit Log' },
           ]}
@@ -602,18 +684,25 @@ export const AdminDashboardPage: React.FC = () => {
                         <td className="py-3.5 px-4 text-stone-muted font-mono">{u.email}</td>
                         <td className="py-3.5 px-4 text-stone-muted">{u.zone || '—'}</td>
                         <td className="py-3.5 px-4">
-                          <Badge
-                            variant={
-                              u.role === 'admin'
-                                ? 'forest'
-                                : u.role === 'ambassador'
-                                ? 'terracotta'
-                                : 'neutral'
-                            }
-                            size="sm"
-                          >
-                            {u.role}
-                          </Badge>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Badge
+                              variant={
+                                u.role === 'admin'
+                                  ? 'forest'
+                                  : u.role === 'ambassador'
+                                  ? 'terracotta'
+                                  : 'neutral'
+                              }
+                              size="sm"
+                            >
+                              {u.role}
+                            </Badge>
+                            {u.canCreateCommunity && u.role !== 'admin' && (
+                              <Badge variant="sage" size="sm">
+                                Community Creator
+                              </Badge>
+                            )}
+                          </div>
                         </td>
                         <td className="py-3.5 px-4">
                           <Badge
@@ -638,6 +727,15 @@ export const AdminDashboardPage: React.FC = () => {
                                 onClick={() => handleToggleAmbassador(u)}
                               >
                                 {u.role === 'ambassador' ? 'Demote' : 'Make Ambassador'}
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant={u.canCreateCommunity ? 'secondary' : 'outline'}
+                                onClick={() => handleToggleCommunityCreator(u)}
+                              >
+                                {u.canCreateCommunity
+                                  ? 'Revoke Community Role'
+                                  : 'Allow Create Community'}
                               </Button>
                               <Button
                                 size="sm"
@@ -872,7 +970,86 @@ export const AdminDashboardPage: React.FC = () => {
         </Card>
       )}
 
-      {/* TAB 5: ANNOUNCEMENTS */}
+      {/* TAB 5: COMMUNITIES */}
+      {activeTab === 'communities' && (
+        <Card padding="md" className="space-y-5 border-stone-border shadow-soft bg-white">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-lg font-bold font-serif text-stone-text">
+                Campus Communities Management
+              </h3>
+              <p className="text-xs text-stone-muted">
+                Create or remove campus interest circles, or grant community creator permission from the Users tab.
+              </p>
+            </div>
+            <Button
+              size="sm"
+              variant="primary"
+              leftIcon={<Plus className="w-4 h-4" />}
+              onClick={() => setCommunityModalOpen(true)}
+            >
+              New Community
+            </Button>
+          </div>
+
+          {communitiesLoading ? (
+            <Skeleton className="h-48 w-full" />
+          ) : communitiesError ? (
+            <ErrorState message={communitiesError} onRetry={fetchCommunities} />
+          ) : communities.length === 0 ? (
+            <p className="text-xs text-stone-muted">No communities found.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-stone-border text-stone-muted font-bold uppercase tracking-wider">
+                    <th className="py-3 px-4">Community</th>
+                    <th className="py-3 px-4">Domain</th>
+                    <th className="py-3 px-4">Regular Spot</th>
+                    <th className="py-3 px-4">Members</th>
+                    <th className="py-3 px-4 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-stone-border/60">
+                  {communities.map((c) => (
+                    <tr key={c.id} className="hover:bg-cream/40">
+                      <td className="py-3.5 px-4">
+                        <p className="font-bold text-stone-text">{c.name}</p>
+                        <p className="text-[11px] text-stone-muted line-clamp-1">
+                          {c.description}
+                        </p>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <Badge variant={c.badgeVariant} size="sm">
+                          {c.domain}
+                        </Badge>
+                      </td>
+                      <td className="py-3.5 px-4 text-stone-muted">
+                        {c.regularSpot}
+                      </td>
+                      <td className="py-3.5 px-4 font-bold text-stone-text">
+                        {c.membersCount}
+                      </td>
+                      <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          leftIcon={<Trash2 className="w-3.5 h-3.5" />}
+                          onClick={() => setDeleteCommunityTarget(c)}
+                        >
+                          Remove
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+      )}
+
+      {/* TAB 6: ANNOUNCEMENTS */}
       {activeTab === 'announcements' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <Card padding="md" className="lg:col-span-5 space-y-4 border-stone-border bg-white">
@@ -1224,6 +1401,41 @@ export const AdminDashboardPage: React.FC = () => {
             ))}
           </div>
         )}
+      </Modal>
+
+      {/* Community Create & Remove Modals */}
+      <CreateCommunityModal
+        isOpen={communityModalOpen}
+        onClose={() => setCommunityModalOpen(false)}
+        onCreated={(created) => {
+          setCommunities((prev) => [created, ...prev]);
+          addToast('success', `Created community "${created.name}".`);
+        }}
+      />
+
+      <Modal
+        isOpen={Boolean(deleteCommunityTarget)}
+        onClose={() => setDeleteCommunityTarget(null)}
+        title={`Remove "${deleteCommunityTarget?.name || ''}"?`}
+        description="This permanently removes the community from campus discovery and logs the admin action."
+      >
+        <div className="flex items-center justify-end gap-3 pt-2">
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => setDeleteCommunityTarget(null)}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            variant="danger"
+            isLoading={deletingCommunity}
+            onClick={handleRemoveCommunity}
+          >
+            Remove Community
+          </Button>
+        </div>
       </Modal>
 
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />

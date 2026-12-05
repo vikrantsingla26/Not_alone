@@ -14,6 +14,7 @@ export interface UserProfile {
   preferredActivities: string[];
   location?: { zone: Zone | null };
   role: 'student' | 'ambassador' | 'admin';
+  canCreateCommunity?: boolean;
   isSuspended: boolean;
   onboardingCompleted: boolean;
   acceptedGuidelinesAt?: string | null;

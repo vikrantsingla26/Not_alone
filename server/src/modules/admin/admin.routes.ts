@@ -13,6 +13,7 @@ import {
   listAdminUsersQuerySchema,
   suspendReasonSchema,
   updateUserRoleSchema,
+  updateCommunityRoleSchema,
   listAdminReportsQuerySchema,
   updateReportSchema,
   createAnnouncementSchema,
@@ -53,6 +54,13 @@ router.patch(
   validateParams(userIdParamsSchema),
   validateBody(updateUserRoleSchema),
   (req, res, next) => adminController.updateUserRole(req, res, next)
+);
+
+router.patch(
+  '/users/:id/community-role',
+  validateParams(userIdParamsSchema),
+  validateBody(updateCommunityRoleSchema),
+  (req, res, next) => adminController.updateCommunityRole(req, res, next)
 );
 
 router.get(

@@ -40,6 +40,7 @@ export interface IUser {
   preferredActivities: string[];
   location: IUserLocation;
   role: UserRole;
+  canCreateCommunity: boolean;
   isSuspended: boolean;
   onboardingCompleted: boolean;
   acceptedGuidelinesAt?: Date | null;

@@ -11,6 +11,7 @@ import { Connection, pairKeyOf } from '../social/connection.model.js';
 import { Message } from '../social/message.model.js';
 import { Report } from '../social/report.model.js';
 import { Event } from '../events/event.model.js';
+import { Community } from '../communities/community.model.js';
 import { Announcement } from '../announcements/announcement.model.js';
 import { AuditLog } from '../audit/audit.model.js';
 import { signAccessToken } from '../../utils/tokens.js';
@@ -38,6 +39,7 @@ describe('Admin Portal, Events CRUD, Reports, Announcements & RBAC Tests', () =>
       Message.deleteMany({}),
       Report.deleteMany({}),
       Event.deleteMany({}),
+      Community.deleteMany({}),
       Announcement.deleteMany({}),
       AuditLog.deleteMany({}),
     ]);
@@ -399,5 +401,104 @@ describe('Admin Portal, Events CRUD, Reports, Announcements & RBAC Tests', () =>
       .set('Authorization', `Bearer ${adminToken}`);
     expect(auditRes.status).toBe(200);
     expect(auditRes.body.data.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('Enforces community creation permission and lets admins grant role & remove communities', async () => {
+    // 1. Plain student cannot create a community (403)
+    const deniedRes = await request(app)
+      .post('/api/v1/communities')
+      .set('Authorization', `Bearer ${studentToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        name: 'TIET Robotics Circle',
+        domain: 'Tech & Code',
+        regularSpot: 'CSED Makerspace',
+        description: 'Weekly robotics builds, ROS2 practice, and rover prep.',
+      });
+    expect(deniedRes.status).toBe(403);
+
+    // 2. Non-admin cannot grant community role (403)
+    const nonAdminGrant = await request(app)
+      .patch(`/api/v1/admin/users/${studentUser._id}/community-role`)
+      .set('Authorization', `Bearer ${otherStudentToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ canCreateCommunity: true });
+    expect(nonAdminGrant.status).toBe(403);
+
+    // 3. Admin grants community creation permission to studentUser
+    const grantRes = await request(app)
+      .patch(`/api/v1/admin/users/${studentUser._id}/community-role`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ canCreateCommunity: true });
+    expect(grantRes.status).toBe(200);
+    expect(grantRes.body.data.canCreateCommunity).toBe(true);
+
+    // 4. Now authorized student creates a community
+    const createRes = await request(app)
+      .post('/api/v1/communities')
+      .set('Authorization', `Bearer ${studentToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        name: 'TIET Robotics Circle',
+        domain: 'Tech & Code',
+        regularSpot: 'CSED Makerspace',
+        description: 'Weekly robotics builds, ROS2 practice, and rover prep.',
+      });
+    expect(createRes.status).toBe(201);
+    const communityId = createRes.body.data.id;
+    expect(createRes.body.data.membersCount).toBe(1);
+    expect(createRes.body.data.isMember).toBe(true);
+
+    // 5. Another student can join and leave the community
+    const joinRes = await request(app)
+      .post(`/api/v1/communities/${communityId}/join`)
+      .set('Authorization', `Bearer ${otherStudentToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest');
+    expect(joinRes.status).toBe(200);
+    expect(joinRes.body.data.membersCount).toBe(2);
+    expect(joinRes.body.data.isMember).toBe(true);
+
+    const leaveRes = await request(app)
+      .delete(`/api/v1/communities/${communityId}/join`)
+      .set('Authorization', `Bearer ${otherStudentToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest');
+    expect(leaveRes.status).toBe(200);
+    expect(leaveRes.body.data.membersCount).toBe(1);
+
+    // 6. Non-admin student cannot delete a community (even the one they created)
+    const studentDelete = await request(app)
+      .delete(`/api/v1/communities/${communityId}`)
+      .set('Authorization', `Bearer ${studentToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest');
+    expect(studentDelete.status).toBe(403);
+
+    // 7. Admin removes the community
+    const adminDelete = await request(app)
+      .delete(`/api/v1/communities/${communityId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest');
+    expect(adminDelete.status).toBe(200);
+
+    // 8. Admin revokes the creator role -> student is immediately blocked again
+    const revokeRes = await request(app)
+      .patch(`/api/v1/admin/users/${studentUser._id}/community-role`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ canCreateCommunity: false });
+    expect(revokeRes.status).toBe(200);
+    expect(revokeRes.body.data.canCreateCommunity).toBe(false);
+
+    const deniedAfterRevoke = await request(app)
+      .post('/api/v1/communities')
+      .set('Authorization', `Bearer ${studentToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        name: 'Another Circle',
+        domain: 'Wellness',
+        regularSpot: 'OAT Lawn',
+        description: 'Quiet evening sunset walks around campus.',
+      });
+    expect(deniedAfterRevoke.status).toBe(403);
   });
 });
