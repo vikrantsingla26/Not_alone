@@ -71,7 +71,7 @@ const UserSchema = new Schema<IUserDocument>(
     },
     role: {
       type: String,
-      enum: ['student', 'ambassador', 'admin', 'super_admin'],
+      enum: ['student', 'ambassador', 'admin'],
       default: 'student',
       index: true,
     },

@@ -15,10 +15,20 @@ export class SocialController {
         sendError(res, 'UNAUTHORIZED', 'Authentication required', 401);
         return;
       }
-      const updatedUser = await socialService.updateMyZone(
-        req.user._id.toString(),
-        req.body.zone
-      );
+      const userId = req.user._id.toString();
+      const updatedUser = await socialService.updateMyZone(userId, req.body.zone);
+
+      const io = req.app.get('io') as SocketIOServer | undefined;
+      if (io) {
+        const sockets = await io.in(`user:${userId}`).fetchSockets();
+        for (const s of sockets) {
+          for (const room of s.rooms) {
+            if (room.startsWith('zone:')) s.leave(room);
+          }
+          s.join(`zone:${req.body.zone}`);
+        }
+      }
+
       sendSuccess(res, updatedUser, 'Hostel zone updated successfully');
     } catch (error) {
       next(error);

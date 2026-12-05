@@ -2,7 +2,7 @@ import { Request } from 'express';
 import { Types } from 'mongoose';
 import { Zone } from '../constants/zones.js';
 
-export type UserRole = 'student' | 'ambassador' | 'admin' | 'super_admin';
+export type UserRole = 'student' | 'ambassador' | 'admin';
 
 export interface IUserPrivacySettings {
   showInParticipantLists: boolean;

@@ -28,6 +28,29 @@ export const ProtectedRoute: React.FC<{ requireOnboarding?: boolean }> = ({
   return <Outlet />;
 };
 
+export const AdminRoute: React.FC = () => {
+  const { user, isLoading } = useAuthStore();
+
+  if (isLoading) {
+    return (
+      <div className="max-w-6xl mx-auto px-4 py-20 space-y-6">
+        <Skeleton className="h-10 w-64" />
+        <Skeleton className="h-64 w-full" />
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (user.role !== 'admin') {
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  return <Outlet />;
+};
+
 export const PublicOnlyRoute: React.FC = () => {
   const { user, isLoading } = useAuthStore();
 

@@ -13,7 +13,7 @@ export interface UserProfile {
   interests: string[];
   preferredActivities: string[];
   location?: { zone: Zone | null };
-  role: 'student' | 'ambassador' | 'admin' | 'super_admin';
+  role: 'student' | 'ambassador' | 'admin';
   isSuspended: boolean;
   onboardingCompleted: boolean;
   acceptedGuidelinesAt?: string | null;

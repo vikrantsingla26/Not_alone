@@ -10,6 +10,9 @@ import { sendError } from './utils/response.js';
 import { authRoutes } from './modules/auth/auth.routes.js';
 import { userRoutes } from './modules/users/user.routes.js';
 import { socialRoutes } from './modules/social/social.routes.js';
+import { eventRoutes } from './modules/events/event.routes.js';
+import { announcementRoutes } from './modules/announcements/announcement.routes.js';
+import { adminRoutes } from './modules/admin/admin.routes.js';
 
 export const createApp = (): Express => {
   const app = express();
@@ -59,6 +62,9 @@ export const createApp = (): Express => {
   app.use('/api/v1/auth', authRoutes);
   app.use('/api/v1', socialRoutes);
   app.use('/api/v1/users', userRoutes);
+  app.use('/api/v1/events', eventRoutes);
+  app.use('/api/v1/announcements', announcementRoutes);
+  app.use('/api/v1/admin', adminRoutes);
 
   // 404 Handler for unhandled routes
   app.use((_req: Request, res: Response) => {

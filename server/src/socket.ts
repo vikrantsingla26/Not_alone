@@ -88,7 +88,7 @@ export const initSocket = (
       }
 
       const user = await User.findById(payload.userId)
-        .select('_id role isSuspended deletedAt')
+        .select('_id role isSuspended deletedAt location')
         .lean();
 
       if (!user || user.deletedAt || user.isSuspended) {
@@ -97,6 +97,7 @@ export const initSocket = (
 
       socket.data.userId = user._id.toString();
       socket.data.role = user.role;
+      socket.data.zone = user.location?.zone || null;
       return next();
     } catch {
       return next(new Error('UNAUTHORIZED'));
@@ -105,7 +106,12 @@ export const initSocket = (
 
   io.on('connection', (socket: Socket) => {
     const userId = socket.data.userId as string;
+    const zone = socket.data.zone as string | null;
+
     socket.join(`user:${userId}`);
+    if (zone) {
+      socket.join(`zone:${zone}`);
+    }
 
     socket.on(
       'message:send',
@@ -138,6 +144,16 @@ export const initSocket = (
               ok: false,
               error: 'You are sending messages too quickly. Please wait a moment.',
             });
+            return;
+          }
+
+          // Re-check sender isn't suspended before allowing message
+          const senderDoc = await User.findById(userId)
+            .select('_id isSuspended deletedAt')
+            .lean();
+          if (!senderDoc || senderDoc.deletedAt || senderDoc.isSuspended) {
+            respond({ ok: false, error: 'Account is unavailable.' });
+            socket.disconnect(true);
             return;
           }
 

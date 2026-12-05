@@ -15,8 +15,8 @@ export const seedDatabase = async (): Promise<void> => {
       superAdmin = await User.create({
         name: 'TIET Campus Administrator',
         email: superAdminEmail,
-        role: 'super_admin',
-        bio: 'Official super administrator for NotAlone TIET Patiala.',
+        role: 'admin',
+        bio: 'Official administrator for NotAlone TIET Patiala.',
         interests: ['Community Building', 'Student Well-being', 'Campus Events'],
         preferredActivities: ['Coffee conversations', 'Cultural events'],
         onboardingCompleted: true,
@@ -26,11 +26,11 @@ export const seedDatabase = async (): Promise<void> => {
           publicId: '',
         },
       });
-      console.log(`✅ Super admin created: ${superAdminEmail}`);
+      console.log(`✅ Admin created: ${superAdminEmail}`);
     } else {
-      superAdmin.role = 'super_admin';
+      superAdmin.role = 'admin';
       await superAdmin.save();
-      console.log(`ℹ️ Super admin role verified for: ${superAdminEmail}`);
+      console.log(`ℹ️ Admin role verified for: ${superAdminEmail}`);
     }
 
     // 2. Seed Sample Campus Ambassadors (for dev only)

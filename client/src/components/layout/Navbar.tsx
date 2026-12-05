@@ -85,6 +85,19 @@ export const Navbar: React.FC = () => {
           >
             About
           </NavLink>
+          {user?.role === 'admin' && (
+            <NavLink
+              to="/admin"
+              className={({ isActive }) =>
+                `inline-flex items-center gap-1 hover:text-forest transition-colors ${
+                  isActive ? 'text-forest font-semibold' : 'text-terracotta'
+                }`
+              }
+            >
+              <Shield className="w-3.5 h-3.5" />
+              Admin
+            </NavLink>
+          )}
         </nav>
 
         {/* Right side controls */}
@@ -161,14 +174,14 @@ export const Navbar: React.FC = () => {
                     Communities
                   </Link>
 
-                  {['admin', 'super_admin'].includes(user.role) && (
+                  {user.role === 'admin' && (
                     <Link
                       to="/admin"
                       onClick={() => setDropdownOpen(false)}
                       className="flex items-center gap-2.5 px-4 py-2.5 text-xs font-medium text-forest hover:bg-sage-light transition-colors"
                     >
                       <Shield className="w-4 h-4" />
-                      Admin Console
+                      Admin
                     </Link>
                   )}
 
@@ -264,6 +277,16 @@ export const Navbar: React.FC = () => {
               <HeartHandshake className="w-4 h-4 text-forest" />
               About
             </Link>
+            {user?.role === 'admin' && (
+              <Link
+                to="/admin"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex items-center gap-3 py-2 px-3 rounded-xl hover:bg-sage-light text-forest font-semibold"
+              >
+                <Shield className="w-4 h-4 text-forest" />
+                Admin
+              </Link>
+            )}
           </nav>
 
           <div className="pt-4 border-t border-stone-border">

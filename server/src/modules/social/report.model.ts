@@ -1,6 +1,6 @@
 import mongoose, { Schema, Document, Types } from 'mongoose';
 
-export type ReportStatus = 'pending' | 'reviewed' | 'resolved' | 'dismissed';
+export type ReportStatus = 'open' | 'reviewing' | 'resolved' | 'dismissed';
 
 export interface IReport {
   reporter: Types.ObjectId;
@@ -8,6 +8,9 @@ export interface IReport {
   messageId?: Types.ObjectId | null;
   reason: string;
   status: ReportStatus;
+  resolutionNote?: string;
+  reviewedBy?: Types.ObjectId | null;
+  reviewedAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -41,9 +44,24 @@ const ReportSchema = new Schema<IReportDocument>(
     },
     status: {
       type: String,
-      enum: ['pending', 'reviewed', 'resolved', 'dismissed'],
-      default: 'pending',
+      enum: ['open', 'reviewing', 'resolved', 'dismissed'],
+      default: 'open',
       index: true,
+    },
+    resolutionNote: {
+      type: String,
+      trim: true,
+      maxlength: 1000,
+      default: '',
+    },
+    reviewedBy: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    reviewedAt: {
+      type: Date,
+      default: null,
     },
   },
   {

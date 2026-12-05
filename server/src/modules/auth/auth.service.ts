@@ -214,8 +214,8 @@ export class AuthService {
         await existingByEmail.save();
         user = existingByEmail;
       } else {
-        // Create new student user
-        const isSuperAdminEmail = email === env.SUPER_ADMIN_EMAIL.toLowerCase();
+        // Create new user (admin if in ADMIN_EMAILS, else student)
+        const isAdminEmail = env.ADMIN_EMAILS.includes(email);
         user = await User.create({
           googleId: payload.sub,
           name: payload.name || email.split('@')[0],
@@ -224,7 +224,7 @@ export class AuthService {
             url: payload.picture || '',
             publicId: '',
           },
-          role: isSuperAdminEmail ? 'super_admin' : 'student',
+          role: isAdminEmail ? 'admin' : 'student',
           onboardingCompleted: false,
           isSuspended: false,
         });
@@ -236,6 +236,26 @@ export class AuthService {
           metadata: { email, role: user.role },
         });
       }
+    }
+
+    // Enforce ADMIN_EMAILS role synchronization server-side on every Google login
+    const isAdminEmail = env.ADMIN_EMAILS.includes(email);
+    if (isAdminEmail && user.role !== 'admin') {
+      user.role = 'admin';
+      await createAuditLog({
+        action: 'USER_ROLE_SYNC_ADMIN',
+        actor: user._id,
+        ip,
+        metadata: { email, role: 'admin' },
+      });
+    } else if (!isAdminEmail && user.role === 'admin') {
+      user.role = 'student';
+      await createAuditLog({
+        action: 'USER_ROLE_SYNC_DEMOTED',
+        actor: user._id,
+        ip,
+        metadata: { email, role: 'student' },
+      });
     }
 
     // 7. Check suspended status

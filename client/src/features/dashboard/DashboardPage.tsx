@@ -1,34 +1,53 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuthStore, UserProfile } from '../../store/authStore.js';
 import { api, ApiError } from '../../lib/api.js';
+import { socket } from '../../lib/socket.js';
 import { ZONES, Zone } from '../../constants/zones.js';
 import { Card } from '../../components/ui/Card.js';
 import { Badge } from '../../components/ui/Badge.js';
 import { Button } from '../../components/ui/Button.js';
 import { Avatar } from '../../components/ui/Avatar.js';
 import { Select } from '../../components/ui/Select.js';
+import { Skeleton } from '../../components/ui/Skeleton.js';
 import { ToastContainer, ToastType } from '../../components/ui/Toast.js';
+import { EventItem } from '../events/EventsDiscoveryPage.js';
 import {
   ShieldCheck,
   Calendar,
   Compass,
   CheckCircle2,
-  Coffee,
   ArrowRight,
   Users,
   PlusCircle,
-  Dumbbell,
   Clock,
   MapPin,
   MessageSquare,
   SlidersHorizontal,
+  Megaphone,
 } from 'lucide-react';
+
+interface AnnouncementItem {
+  id: string;
+  title: string;
+  body: string;
+  target: string;
+  createdAt: string;
+  createdBy: string;
+}
 
 export const DashboardPage: React.FC = () => {
   const { user, setUser } = useAuthStore();
   const [savingPrivacy, setSavingPrivacy] = useState(false);
   const [savingZone, setSavingZone] = useState(false);
+
+  const [myEvents, setMyEvents] = useState<EventItem[]>([]);
+  const [recommendedEvents, setRecommendedEvents] = useState<EventItem[]>([]);
+  const [loadingEvents, setLoadingEvents] = useState(true);
+
+  const [announcements, setAnnouncements] = useState<AnnouncementItem[]>([]);
+  const [loadingAnnouncements, setLoadingAnnouncements] = useState(true);
+
   const [toasts, setToasts] = useState<
     Array<{ id: string; type: ToastType; message: string }>
   >([]);
@@ -44,6 +63,47 @@ export const DashboardPage: React.FC = () => {
 
   const showLocation = user?.privacySettings?.showLocation ?? true;
   const currentZone = user?.location?.zone || '';
+  const canCreateEvents = user?.role === 'admin' || user?.role === 'ambassador';
+
+  const fetchDashboardData = useCallback(async () => {
+    setLoadingEvents(true);
+    setLoadingAnnouncements(true);
+    try {
+      const [mineRes, allRes, annRes] = await Promise.all([
+        api.get<EventItem[]>('/events?mine=true&status=upcoming'),
+        api.get<EventItem[]>('/events?status=upcoming'),
+        api.get<AnnouncementItem[]>('/announcements'),
+      ]);
+      const mine = mineRes.data || [];
+      const all = allRes.data || [];
+      const mineIds = new Set(mine.map((e) => e.id));
+      setMyEvents(mine);
+      setRecommendedEvents(all.filter((e) => !mineIds.has(e.id)).slice(0, 4));
+      setAnnouncements(annRes.data || []);
+    } catch {
+      // Fail gracefully in dashboard feed
+    } finally {
+      setLoadingEvents(false);
+      setLoadingAnnouncements(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchDashboardData();
+  }, [fetchDashboardData]);
+
+  useEffect(() => {
+    const handleNewAnnouncement = (ann: AnnouncementItem) => {
+      setAnnouncements((prev) => {
+        if (prev.some((a) => a.id === ann.id)) return prev;
+        return [ann, ...prev];
+      });
+    };
+    socket.on('announcement:new', handleNewAnnouncement);
+    return () => {
+      socket.off('announcement:new', handleNewAnnouncement);
+    };
+  }, []);
 
   const handleToggleShowLocation = async () => {
     if (savingPrivacy) return;
@@ -83,6 +143,7 @@ export const DashboardPage: React.FC = () => {
         setUser(res.data);
       }
       addToast('success', `Hostel zone updated to ${nextZone}.`);
+      fetchDashboardData();
     } catch (err) {
       const msg =
         err instanceof ApiError ? err.message : 'Failed to update hostel zone.';
@@ -125,18 +186,27 @@ export const DashboardPage: React.FC = () => {
                 Find hostel peers
               </Button>
             </Link>
-            <Link to="/events/create">
-              <Button size="md" variant="outline" className="border-cream/30 text-cream hover:bg-cream/10" leftIcon={<PlusCircle className="w-4 h-4" />}>
-                Create gathering
-              </Button>
-            </Link>
+            {canCreateEvents && (
+              <Link to="/events/create">
+                <Button size="md" variant="outline" className="border-cream/30 text-cream hover:bg-cream/10" leftIcon={<PlusCircle className="w-4 h-4" />}>
+                  Create gathering
+                </Button>
+              </Link>
+            )}
+            {user?.role === 'admin' && (
+              <Link to="/admin">
+                <Button size="md" variant="terracotta">
+                  Admin Portal
+                </Button>
+              </Link>
+            )}
           </div>
         </div>
       </div>
 
       {/* 2. Main Dashboard Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Left 2 Cols: People in your hostel, Registered Events, and Recommended */}
+        {/* Left 2 Cols */}
         <div className="lg:col-span-2 space-y-6">
           {/* People in your hostel card */}
           <Card padding="md" className="bg-cream/70 border-stone-border">
@@ -179,7 +249,50 @@ export const DashboardPage: React.FC = () => {
             </div>
           </Card>
 
-          {/* Upcoming Events Container */}
+          {/* Campus Announcements List */}
+          <Card padding="md" className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold font-serif text-stone-text flex items-center gap-2">
+                <Megaphone className="w-4 h-4 text-terracotta" />
+                <span>Campus Announcements</span>
+              </h3>
+              <Badge variant="neutral" size="sm">
+                {announcements.length} updates
+              </Badge>
+            </div>
+
+            {loadingAnnouncements ? (
+              <div className="space-y-2">
+                <Skeleton className="h-14 w-full" />
+              </div>
+            ) : announcements.length === 0 ? (
+              <p className="text-xs text-stone-muted">
+                No announcements for campus or your hostel right now.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {announcements.slice(0, 4).map((ann) => (
+                  <div
+                    key={ann.id}
+                    className="p-4 rounded-2xl bg-cream/60 border border-stone-border space-y-1"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="text-xs font-bold text-stone-text">{ann.title}</h4>
+                      <Badge variant="sage" size="sm">
+                        {ann.target === 'all' ? 'All Campus' : ann.target}
+                      </Badge>
+                    </div>
+                    <p className="text-xs text-stone-muted leading-relaxed">{ann.body}</p>
+                    <span className="text-[10px] text-stone-muted block pt-0.5">
+                      {new Date(ann.createdAt).toLocaleString()}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+
+          {/* Upcoming Registered Events */}
           <Card padding="md" className="space-y-5">
             <div className="flex items-center justify-between">
               <div>
@@ -190,38 +303,67 @@ export const DashboardPage: React.FC = () => {
                 <p className="text-xs text-stone-muted">Activities you are scheduled to attend</p>
               </div>
               <Badge variant="sage" size="sm">
-                0 Registered
+                {myEvents.length} Registered
               </Badge>
             </div>
 
-            {/* Empty state when no registrations yet */}
-            <div className="p-8 text-center rounded-2xl border border-dashed border-stone-border bg-cream/50 space-y-3">
-              <div className="w-10 h-10 rounded-xl bg-white border border-stone-border flex items-center justify-center text-forest mx-auto shadow-soft">
-                <Compass className="w-5 h-5" />
+            {loadingEvents ? (
+              <Skeleton className="h-28 w-full" />
+            ) : myEvents.length === 0 ? (
+              <div className="p-8 text-center rounded-2xl border border-dashed border-stone-border bg-cream/50 space-y-3">
+                <div className="w-10 h-10 rounded-xl bg-white border border-stone-border flex items-center justify-center text-forest mx-auto shadow-soft">
+                  <Compass className="w-5 h-5" />
+                </div>
+                <h4 className="text-sm font-bold text-stone-text">
+                  No joined events yet
+                </h4>
+                <p className="text-xs text-stone-muted max-w-sm mx-auto leading-relaxed">
+                  Join a small circle (6-10 students) for evening coffee at COS, quiet library study sprints, or weekend badminton.
+                </p>
+                <div className="pt-2">
+                  <Link to="/events">
+                    <Button size="sm" variant="outline">
+                      Explore Campus Activities
+                    </Button>
+                  </Link>
+                </div>
               </div>
-              <h4 className="text-sm font-bold text-stone-text">
-                No joined events yet
-              </h4>
-              <p className="text-xs text-stone-muted max-w-sm mx-auto leading-relaxed">
-                Join a small circle (6-10 students) for evening coffee at COS, quiet library study sprints, or weekend badminton.
-              </p>
-              <div className="pt-2">
-                <Link to="/events">
-                  <Button size="sm" variant="outline">
-                    Explore Campus Activities
-                  </Button>
-                </Link>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {myEvents.map((evt) => (
+                  <Link key={evt.id} to={`/events/${evt.id}`}>
+                    <div className="p-4 rounded-2xl border border-stone-border bg-white hover:border-forest/40 transition-colors space-y-2 h-full">
+                      <div className="flex items-center justify-between gap-2">
+                        <Badge variant="forest" size="sm">{evt.category}</Badge>
+                        <span className="text-[11px] font-semibold text-forest">
+                          {evt.registeredCount}/{evt.capacity}
+                        </span>
+                      </div>
+                      <h4 className="text-sm font-bold text-stone-text">{evt.title}</h4>
+                      <p className="text-[11px] text-stone-muted truncate">{evt.venue}</p>
+                      <span className="text-[11px] text-stone-muted flex items-center gap-1">
+                        <Clock className="w-3 h-3" />
+                        {new Date(evt.startsAt).toLocaleString([], {
+                          month: 'short',
+                          day: 'numeric',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </span>
+                    </div>
+                  </Link>
+                ))}
               </div>
-            </div>
+            )}
           </Card>
 
-          {/* Recommended Micro-Communities */}
+          {/* Open Campus Gatherings */}
           <Card padding="md" className="space-y-5">
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-lg font-bold font-serif text-stone-text flex items-center gap-2">
                   <Users className="w-4 h-4 text-forest" />
-                  <span>Recommended Gatherings (TIET Campus)</span>
+                  <span>Open Campus Gatherings</span>
                 </h3>
                 <p className="text-xs text-stone-muted">Curated offline meetups capped at 6 to 10 peers</p>
               </div>
@@ -230,61 +372,51 @@ export const DashboardPage: React.FC = () => {
               </Link>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="p-5 rounded-2xl border border-stone-border hover:border-forest/40 transition-colors bg-white shadow-soft flex flex-col justify-between space-y-3">
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="p-2 rounded-xl bg-sage-light text-forest">
-                      <Coffee className="w-4 h-4" />
-                    </span>
-                    <Badge variant="sage" size="sm">6/8 Filled</Badge>
+            {loadingEvents ? (
+              <Skeleton className="h-32 w-full" />
+            ) : recommendedEvents.length === 0 ? (
+              <p className="text-xs text-stone-muted">
+                No other upcoming gatherings right now. Check <Link to="/events" className="text-forest underline">Events</Link> later!
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {recommendedEvents.map((evt) => (
+                  <div
+                    key={evt.id}
+                    className="p-5 rounded-2xl border border-stone-border hover:border-forest/40 transition-colors bg-white shadow-soft flex flex-col justify-between space-y-3"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <Badge variant="sage" size="sm">{evt.category}</Badge>
+                        <Badge variant="neutral" size="sm">
+                          {evt.registeredCount}/{evt.capacity} Filled
+                        </Badge>
+                      </div>
+                      <h4 className="text-sm font-bold text-stone-text">{evt.title}</h4>
+                      <p className="text-xs text-stone-muted line-clamp-2 leading-relaxed">
+                        {evt.description}
+                      </p>
+                    </div>
+                    <div className="pt-3 border-t border-stone-border/70 flex items-center justify-between text-[11px] text-stone-muted">
+                      <span className="flex items-center gap-1 truncate">
+                        <Clock className="w-3.5 h-3.5 shrink-0" />
+                        {new Date(evt.startsAt).toLocaleDateString([], {
+                          month: 'short',
+                          day: 'numeric',
+                        })}
+                      </span>
+                      <Link to={`/events/${evt.id}`} className="font-semibold text-forest hover:underline shrink-0">
+                        View / Join
+                      </Link>
+                    </div>
                   </div>
-                  <h4 className="text-sm font-bold text-stone-text">
-                    COS Chai &amp; Conversation
-                  </h4>
-                  <p className="text-xs text-stone-muted line-clamp-2 leading-relaxed">
-                    Casual gathering at Central Open Space benches to discuss campus experiences and relax between lectures.
-                  </p>
-                </div>
-                <div className="pt-3 border-t border-stone-border/70 flex items-center justify-between text-[11px] text-stone-muted">
-                  <span className="flex items-center gap-1">
-                    <Clock className="w-3.5 h-3.5" /> Today, 5:30 PM
-                  </span>
-                  <Link to="/events" className="font-semibold text-forest hover:underline">
-                    Join
-                  </Link>
-                </div>
+                ))}
               </div>
-
-              <div className="p-5 rounded-2xl border border-stone-border hover:border-forest/40 transition-colors bg-white shadow-soft flex flex-col justify-between space-y-3">
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="p-2 rounded-xl bg-terracotta-light text-terracotta-dark">
-                      <Dumbbell className="w-4 h-4" />
-                    </span>
-                    <Badge variant="terracotta" size="sm">5/8 Filled</Badge>
-                  </div>
-                  <h4 className="text-sm font-bold text-stone-text">
-                    Sports Complex Badminton Rally
-                  </h4>
-                  <p className="text-xs text-stone-muted line-clamp-2 leading-relaxed">
-                    Friendly doubles matches for freshers and seniors at the indoor sports complex. Rackets available.
-                  </p>
-                </div>
-                <div className="pt-3 border-t border-stone-border/70 flex items-center justify-between text-[11px] text-stone-muted">
-                  <span className="flex items-center gap-1">
-                    <Clock className="w-3.5 h-3.5" /> Wed, 6:00 PM
-                  </span>
-                  <Link to="/events" className="font-semibold text-forest hover:underline">
-                    Join
-                  </Link>
-                </div>
-              </div>
-            </div>
+            )}
           </Card>
         </div>
 
-        {/* Right Col: Student Profile Card, Privacy/Zone Settings & Guidelines */}
+        {/* Right Col */}
         <div className="space-y-6">
           <Card padding="md" className="space-y-6">
             <div className="flex items-center gap-4">
@@ -299,20 +431,18 @@ export const DashboardPage: React.FC = () => {
                   {user?.name}
                 </h3>
                 <span className="text-xs text-forest font-semibold capitalize">
-                  {user?.role?.replace('_', ' ')}
+                  {user?.role}
                 </span>
                 <p className="text-[11px] text-stone-muted truncate">{user?.email}</p>
               </div>
             </div>
 
-            {/* Profile bio */}
             {user?.bio && (
               <div className="text-xs text-stone-muted bg-cream p-3.5 rounded-xl border border-stone-border leading-relaxed">
                 {user.bio}
               </div>
             )}
 
-            {/* Interests Chips */}
             {user?.interests && user.interests.length > 0 && (
               <div className="space-y-2">
                 <span className="text-xs font-semibold text-stone-text">
@@ -328,7 +458,6 @@ export const DashboardPage: React.FC = () => {
               </div>
             )}
 
-            {/* Preferred Activities */}
             {user?.preferredActivities && user.preferredActivities.length > 0 && (
               <div className="space-y-2">
                 <span className="text-xs font-semibold text-stone-text">
@@ -344,7 +473,6 @@ export const DashboardPage: React.FC = () => {
               </div>
             )}
 
-            {/* Profile Completion Indicator */}
             <div className="pt-4 border-t border-stone-border space-y-2">
               <div className="flex items-center justify-between text-xs">
                 <span className="text-stone-muted font-medium">Profile Readiness</span>
@@ -368,7 +496,6 @@ export const DashboardPage: React.FC = () => {
             </div>
 
             <div className="space-y-4">
-              {/* Show me in Nearby toggle */}
               <div className="flex items-center justify-between gap-3">
                 <div className="space-y-0.5">
                   <label
@@ -400,7 +527,6 @@ export const DashboardPage: React.FC = () => {
                 </button>
               </div>
 
-              {/* Change Zone Select */}
               <div className="pt-3 border-t border-stone-border/70">
                 <Select
                   label="Hostel / Zone"
@@ -421,7 +547,6 @@ export const DashboardPage: React.FC = () => {
             </div>
           </Card>
 
-          {/* Campus Safety Protocol */}
           <Card padding="sm" className="bg-cream/60 border-stone-border">
             <div className="flex items-start gap-3 p-2">
               <ShieldCheck className="w-5 h-5 text-forest shrink-0 mt-0.5" />

@@ -18,7 +18,7 @@ import { AdminDashboardPage } from '../features/admin/AdminDashboardPage.js';
 import { PrivacyPage } from '../features/legal/PrivacyPage.js';
 import { TermsPage } from '../features/legal/TermsPage.js';
 import { CommunityGuidelinesPage } from '../features/legal/CommunityGuidelinesPage.js';
-import { ProtectedRoute, PublicOnlyRoute } from './ProtectedRoute.js';
+import { ProtectedRoute, AdminRoute, PublicOnlyRoute } from './ProtectedRoute.js';
 
 export const AppRoutes: React.FC = () => {
   return (
@@ -52,10 +52,14 @@ export const AppRoutes: React.FC = () => {
           <Route path="/nearby" element={<NearbyPage />} />
           <Route path="/messages" element={<MessagesPage />} />
           <Route path="/events/create" element={<CreateEventPage />} />
-          <Route path="/admin" element={<AdminDashboardPage />} />
           <Route path="/connections" element={<Navigate to="/dashboard" replace />} />
           <Route path="/notifications" element={<Navigate to="/dashboard" replace />} />
           <Route path="/settings" element={<Navigate to="/dashboard" replace />} />
+        </Route>
+
+        {/* Admin Only */}
+        <Route element={<AdminRoute />}>
+          <Route path="/admin" element={<AdminDashboardPage />} />
         </Route>
 
         {/* Fallback to Home */}
