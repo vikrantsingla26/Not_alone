@@ -308,6 +308,11 @@ describe('Admin Portal, Events CRUD, Reports, Announcements & RBAC Tests', () =>
     expect(createRes.status).toBe(201);
     const eventId = createRes.body.data.id;
 
+    // Public unauthenticated listing works (returns 200)
+    const publicListRes = await request(app).get('/api/v1/events');
+    expect(publicListRes.status).toBe(200);
+    expect(publicListRes.body.data).toHaveLength(1);
+
     // Student joins RSVP
     const rsvpRes = await request(app)
       .post(`/api/v1/events/${eventId}/rsvp`)
