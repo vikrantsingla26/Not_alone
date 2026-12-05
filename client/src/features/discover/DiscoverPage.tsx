@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Compass,
@@ -10,16 +10,16 @@ import {
   Search,
   Sparkles,
   HeartHandshake,
-  BookOpen,
-  Coffee,
-  Dumbbell,
-  Guitar,
   CheckCircle2,
 } from 'lucide-react';
+import { api } from '../../lib/api.js';
+import { EventItem } from '../events/EventsDiscoveryPage.js';
+import { CommunityItem } from '../communities/types.js';
 import { Button } from '../../components/ui/Button.js';
 import { Badge } from '../../components/ui/Badge.js';
 import { Card } from '../../components/ui/Card.js';
 import { Input } from '../../components/ui/Input.js';
+import { Skeleton } from '../../components/ui/Skeleton.js';
 
 interface CampusSpot {
   name: string;
@@ -67,43 +67,34 @@ const CAMPUS_SPOTS: CampusSpot[] = [
   },
 ];
 
-const FEATURED_HIGHLIGHTS = [
-  {
-    type: 'Event',
-    title: 'COS Evening Chai & Tech Philosophy',
-    subtitle: 'Today, 5:30 PM • Central Open Space',
-    spots: '6 / 8 spots filled',
-    to: '/events/evt-1',
-    icon: <Coffee className="w-4 h-4 text-forest" />,
-  },
-  {
-    type: 'Community',
-    title: 'Systems & Open Source Builders',
-    subtitle: 'Meets weekly at Library Cafe',
-    spots: '34 students',
-    to: '/communities',
-    icon: <BookOpen className="w-4 h-4 text-forest" />,
-  },
-  {
-    type: 'Event',
-    title: 'Hostel PG Badminton & Casual Doubles',
-    subtitle: 'Wed, 6:00 PM • Sports Complex Court 2',
-    spots: '5 / 8 spots filled',
-    to: '/events/evt-3',
-    icon: <Dumbbell className="w-4 h-4 text-terracotta" />,
-  },
-  {
-    type: 'Community',
-    title: 'Acoustic Coffee & Songwriters',
-    subtitle: 'Nescafe lawns • Open to beginners & listeners',
-    spots: '28 students',
-    to: '/communities',
-    icon: <Guitar className="w-4 h-4 text-terracotta" />,
-  },
-];
-
 export const DiscoverPage: React.FC = () => {
   const [query, setQuery] = useState('');
+  const [events, setEvents] = useState<EventItem[]>([]);
+  const [communities, setCommunities] = useState<CommunityItem[]>([]);
+  const [loadingHighlights, setLoadingHighlights] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    const loadHighlights = async () => {
+      try {
+        const [evRes, comRes] = await Promise.all([
+          api.get<EventItem[]>('/events?status=upcoming'),
+          api.get<CommunityItem[]>('/communities'),
+        ]);
+        if (!active) return;
+        setEvents(evRes.data || []);
+        setCommunities(comRes.data || []);
+      } catch {
+        // Keep discover page resilient even if backend unavailable
+      } finally {
+        if (active) setLoadingHighlights(false);
+      }
+    };
+    loadHighlights();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const normalizedQuery = query.trim().toLowerCase();
 
@@ -115,7 +106,34 @@ export const DiscoverPage: React.FC = () => {
       spot.tag.toLowerCase().includes(normalizedQuery)
   );
 
-  const filteredHighlights = FEATURED_HIGHLIGHTS.filter(
+  const liveHighlights = useMemo(() => {
+    const eventCards = events.slice(0, 4).map((evt) => ({
+      key: `evt-${evt.id}`,
+      type: 'Event' as const,
+      title: evt.title,
+      subtitle: `${new Date(evt.startsAt).toLocaleDateString([], {
+        month: 'short',
+        day: 'numeric',
+      })} • ${evt.venue}`,
+      spots: `${evt.registeredCount} / ${evt.capacity} spots`,
+      to: `/events/${evt.id}`,
+      icon: <Calendar className="w-4 h-4 text-forest" />,
+    }));
+
+    const communityCards = communities.slice(0, 4).map((c) => ({
+      key: `com-${c.id}`,
+      type: 'Community' as const,
+      title: c.name,
+      subtitle: `${c.regularSpot} • ${c.domain}`,
+      spots: `${c.membersCount} ${c.membersCount === 1 ? 'member' : 'members'}`,
+      to: `/communities?id=${c.id}`,
+      icon: <Users className="w-4 h-4 text-terracotta" />,
+    }));
+
+    return [...eventCards, ...communityCards].slice(0, 6);
+  }, [events, communities]);
+
+  const filteredHighlights = liveHighlights.filter(
     (item) =>
       !normalizedQuery ||
       item.title.toLowerCase().includes(normalizedQuery) ||
@@ -228,10 +246,16 @@ export const DiscoverPage: React.FC = () => {
           </div>
         </div>
 
-        {filteredHighlights.length > 0 ? (
+        {loadingHighlights ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {[1, 2, 3, 4].map((n) => (
+              <Skeleton key={n} className="h-24 w-full" />
+            ))}
+          </div>
+        ) : filteredHighlights.length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {filteredHighlights.map((item) => (
-              <Link key={item.title} to={item.to} className="group">
+              <Link key={item.key} to={item.to} className="group">
                 <Card hoverable className="p-5 flex items-center justify-between gap-4">
                   <div className="flex items-start gap-4 min-w-0">
                     <div className="w-10 h-10 rounded-xl bg-cream border border-stone-border flex items-center justify-center shrink-0">

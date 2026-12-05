@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Search,
   MapPin,
@@ -24,11 +25,12 @@ import { Badge } from '../../components/ui/Badge.js';
 import { Button } from '../../components/ui/Button.js';
 import { Input } from '../../components/ui/Input.js';
 import { Modal } from '../../components/ui/Modal.js';
+import { Avatar } from '../../components/ui/Avatar.js';
 import { Skeleton } from '../../components/ui/Skeleton.js';
 import { ErrorState } from '../../components/ui/ErrorState.js';
 import { ToastContainer, ToastType } from '../../components/ui/Toast.js';
 import { EmptyState } from '../../components/ui/EmptyState.js';
-import { CommunityItem } from './types.js';
+import { CommunityDetail, CommunityItem } from './types.js';
 import { CreateCommunityModal } from './CreateCommunityModal.js';
 
 const DOMAIN_FILTERS = ['All', ...COMMUNITY_DOMAINS] as const;
@@ -44,6 +46,9 @@ const DOMAIN_ICONS: Record<CommunityDomain, React.ReactNode> = {
 
 export const CommunitiesPage: React.FC = () => {
   const { user } = useAuthStore();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedId = searchParams.get('id');
+
   const [communities, setCommunities] = useState<CommunityItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -54,6 +59,9 @@ export const CommunitiesPage: React.FC = () => {
   const [createOpen, setCreateOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<CommunityItem | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  const [detailCommunity, setDetailCommunity] = useState<CommunityDetail | null>(null);
+  const [loadingDetail, setLoadingDetail] = useState(false);
 
   const [toasts, setToasts] = useState<
     Array<{ id: string; type: ToastType; message: string }>
@@ -92,6 +100,29 @@ export const CommunitiesPage: React.FC = () => {
     fetchCommunities();
   }, [fetchCommunities]);
 
+  const openCommunityDetail = useCallback(
+    async (communityId: string) => {
+      setLoadingDetail(true);
+      setSearchParams({ id: communityId });
+      try {
+        const res = await api.get<CommunityDetail>(`/communities/${communityId}`);
+        setDetailCommunity(res.data || null);
+      } catch {
+        setDetailCommunity(null);
+        addToast('error', 'Could not load community details.');
+      } finally {
+        setLoadingDetail(false);
+      }
+    },
+    [addToast, setSearchParams]
+  );
+
+  useEffect(() => {
+    if (requestedId && !detailCommunity && !loadingDetail) {
+      openCommunityDetail(requestedId);
+    }
+  }, [requestedId, detailCommunity, loadingDetail, openCommunityDetail]);
+
   const filtered = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
     return communities.filter((c) => {
@@ -121,6 +152,9 @@ export const CommunitiesPage: React.FC = () => {
         setCommunities((prev) =>
           prev.map((c) => (c.id === community.id ? res.data! : c))
         );
+        if (detailCommunity?.id === community.id) {
+          openCommunityDetail(community.id);
+        }
         addToast(
           'success',
           res.data.isMember
@@ -258,9 +292,15 @@ export const CommunitiesPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <h3 className="text-lg font-bold font-serif text-stone-text">
-                    {community.name}
-                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => openCommunityDetail(community.id)}
+                    className="text-left group"
+                  >
+                    <h3 className="text-lg font-bold font-serif text-stone-text group-hover:text-forest transition-colors">
+                      {community.name}
+                    </h3>
+                  </button>
                   <p className="text-xs text-stone-muted leading-relaxed mt-1.5">
                     {community.description}
                   </p>
@@ -281,20 +321,29 @@ export const CommunitiesPage: React.FC = () => {
                   </span>
                 </div>
 
-                <Button
-                  size="sm"
-                  variant={community.isMember ? 'secondary' : 'outline'}
-                  className="w-full"
-                  isLoading={busyId === community.id}
-                  onClick={() => handleToggleMembership(community)}
-                  leftIcon={
-                    community.isMember ? (
-                      <Check className="w-3.5 h-3.5 text-forest" />
-                    ) : undefined
-                  }
-                >
-                  {community.isMember ? 'Joined Community' : 'Join Community'}
-                </Button>
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant={community.isMember ? 'secondary' : 'outline'}
+                    className="flex-1"
+                    isLoading={busyId === community.id}
+                    onClick={() => handleToggleMembership(community)}
+                    leftIcon={
+                      community.isMember ? (
+                        <Check className="w-3.5 h-3.5 text-forest" />
+                      ) : undefined
+                    }
+                  >
+                    {community.isMember ? 'Joined' : 'Join Circle'}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => openCommunityDetail(community.id)}
+                  >
+                    Members
+                  </Button>
+                </div>
               </div>
             </Card>
           ))}
@@ -310,6 +359,101 @@ export const CommunitiesPage: React.FC = () => {
           addToast('success', `Created community "${created.name}".`);
         }}
       />
+
+      {/* Community Detail & Members Modal */}
+      <Modal
+        isOpen={Boolean(detailCommunity) || loadingDetail}
+        onClose={() => {
+          setDetailCommunity(null);
+          setSearchParams({});
+        }}
+        title={detailCommunity?.name || 'Loading community...'}
+        description={
+          detailCommunity
+            ? `${detailCommunity.domain} • Regular spot: ${detailCommunity.regularSpot}`
+            : ''
+        }
+        maxWidth="md"
+      >
+        {loadingDetail && !detailCommunity ? (
+          <Skeleton className="h-40 w-full" />
+        ) : detailCommunity ? (
+          <div className="space-y-5">
+            <p className="text-xs text-stone-muted leading-relaxed">
+              {detailCommunity.description}
+            </p>
+
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-stone-muted">
+                  Members ({detailCommunity.membersCount})
+                </h4>
+              </div>
+
+              {!user ? (
+                <p className="text-xs text-stone-muted p-3 rounded-xl bg-cream border border-stone-border">
+                  Sign in with your @thapar.edu account to view member profiles and join circles.
+                </p>
+              ) : detailCommunity.members.length === 0 ? (
+                <p className="text-xs text-stone-muted">
+                  No members yet—be the first to join!
+                </p>
+              ) : (
+                <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                  {detailCommunity.members.map((m) => (
+                    <Link
+                      key={m.id}
+                      to={`/profile/${m.id}`}
+                      onClick={() => {
+                        setDetailCommunity(null);
+                        setSearchParams({});
+                      }}
+                      className="flex items-center justify-between p-2.5 rounded-xl border border-stone-border bg-cream/40 hover:border-forest/40 transition-colors"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <Avatar name={m.name} src={m.avatarUrl} size="sm" />
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-stone-text truncate">
+                            {m.name}
+                          </p>
+                          <p className="text-[11px] text-stone-muted truncate">
+                            {[m.department, m.year].filter(Boolean).join(' • ') ||
+                              'TIET Student'}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="text-[11px] font-semibold text-forest shrink-0">
+                        View Profile
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-stone-border">
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  setDetailCommunity(null);
+                  setSearchParams({});
+                }}
+              >
+                Close
+              </Button>
+              <Button
+                type="button"
+                variant={detailCommunity.isMember ? 'secondary' : 'primary'}
+                isLoading={busyId === detailCommunity.id}
+                onClick={() => handleToggleMembership(detailCommunity)}
+              >
+                {detailCommunity.isMember ? 'Leave Circle' : 'Join Circle'}
+              </Button>
+            </div>
+          </div>
+        ) : null}
+      </Modal>
 
       {/* Admin Delete Confirmation Modal */}
       <Modal

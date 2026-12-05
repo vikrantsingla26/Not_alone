@@ -3,6 +3,8 @@ import request from 'supertest';
 import { createApp } from '../../app.js';
 import { User } from './user.model.js';
 import { RefreshTokenSession } from '../auth/refreshToken.model.js';
+import { Community } from '../communities/community.model.js';
+import { Connection, pairKeyOf } from '../social/connection.model.js';
 import { signAccessToken } from '../../utils/tokens.js';
 
 describe('User Module Integration Tests', () => {
@@ -13,6 +15,8 @@ describe('User Module Integration Tests', () => {
   beforeEach(async () => {
     await User.deleteMany({});
     await RefreshTokenSession.deleteMany({});
+    await Community.deleteMany({});
+    await Connection.deleteMany({});
 
     studentUser = await User.create({
       name: 'Rohan Sharma',
@@ -149,5 +153,69 @@ describe('User Module Integration Tests', () => {
 
     expect(res.status).toBe(403);
     expect(res.body.error.code).toBe('CSRF_VALIDATION_FAILED');
+  });
+
+  it('PATCH /api/v1/users/me/notifications updates notification preferences & GET /users/:id returns connection status', async () => {
+    const notifRes = await request(app)
+      .patch('/api/v1/users/me/notifications')
+      .set('Authorization', `Bearer ${studentToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ chatMessages: false, eventUpdates: true });
+
+    expect(notifRes.status).toBe(200);
+    expect(notifRes.body.data.notificationPrefs.chatMessages).toBe(false);
+    expect(notifRes.body.data.notificationPrefs.eventUpdates).toBe(true);
+
+    const peer = await User.create({
+      name: 'Meera Patel',
+      email: 'meera_be24@thapar.edu',
+      department: 'ECE',
+      year: '3rd Year',
+      interests: ['Guitar'],
+      location: { zone: 'Hostel Q' },
+      privacySettings: {
+        showInParticipantLists: true,
+        allowConnectionRequests: 'everyone',
+        showInterests: false,
+        showLocation: true,
+      },
+    });
+
+    await Connection.create({
+      requester: studentUser._id,
+      recipient: peer._id,
+      pairKey: pairKeyOf(studentUser._id, peer._id),
+      status: 'pending',
+    });
+
+    const profileRes = await request(app)
+      .get(`/api/v1/users/${peer._id.toString()}`)
+      .set('Authorization', `Bearer ${studentToken}`);
+
+    expect(profileRes.status).toBe(200);
+    expect(profileRes.body.data.name).toBe('Meera Patel');
+    expect(profileRes.body.data.zone).toBe('Hostel Q');
+    expect(profileRes.body.data.interests).toEqual([]);
+    expect(profileRes.body.data.connectionStatus).toBe('pending_sent');
+
+    // Community detail omits member identities to unauthenticated callers & shows to logged-in users
+    const community = await Community.create({
+      name: 'Patiala Sketching Circle',
+      domain: 'Music & Arts',
+      badgeVariant: 'terracotta',
+      regularSpot: 'OAT Steps',
+      description: 'Weekly sunset sketching and watercolor sessions at OAT.',
+      members: [studentUser._id, peer._id],
+    });
+
+    const anonDetail = await request(app).get(`/api/v1/communities/${community._id.toString()}`);
+    expect(anonDetail.status).toBe(200);
+    expect(anonDetail.body.data.members).toEqual([]);
+
+    const authDetail = await request(app)
+      .get(`/api/v1/communities/${community._id.toString()}`)
+      .set('Authorization', `Bearer ${studentToken}`);
+    expect(authDetail.status).toBe(200);
+    expect(authDetail.body.data.members).toHaveLength(2);
   });
 });

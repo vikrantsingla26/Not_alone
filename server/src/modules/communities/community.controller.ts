@@ -50,6 +50,23 @@ export class CommunityController {
     }
   }
 
+  public async getCommunity(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      const viewerId = await getOptionalViewerId(req);
+      const community = await communityService.getCommunityById(
+        req.params.id as string,
+        viewerId
+      );
+      sendSuccess(res, community);
+    } catch (error) {
+      next(error);
+    }
+  }
+
   public async createCommunity(
     req: AuthenticatedRequest,
     res: Response,

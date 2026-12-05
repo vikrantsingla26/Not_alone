@@ -28,6 +28,13 @@ export const updatePrivacySchema = z.object({
   showLocation: z.boolean().optional(),
 });
 
+export const updateNotificationPrefsSchema = z.object({
+  eventReminders: z.boolean().optional(),
+  eventUpdates: z.boolean().optional(),
+  connectionRequests: z.boolean().optional(),
+  chatMessages: z.boolean().optional(),
+});
+
 export const getUserParamsSchema = z.object({
   id: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid user ID format'),
 });

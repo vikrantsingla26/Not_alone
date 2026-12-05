@@ -92,6 +92,26 @@ export class UserController {
     }
   }
 
+  public async updateNotificationPrefs(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      if (!req.user) {
+        sendError(res, 'UNAUTHORIZED', 'Authentication required', 401);
+        return;
+      }
+      const updatedUser = await userService.updateNotificationPrefs(
+        req.user._id.toString(),
+        req.body
+      );
+      sendSuccess(res, updatedUser, 'Notification preferences updated successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
   public async deleteMe(
     req: AuthenticatedRequest,
     res: Response,

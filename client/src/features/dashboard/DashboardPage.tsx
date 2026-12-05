@@ -12,6 +12,7 @@ import { Select } from '../../components/ui/Select.js';
 import { Skeleton } from '../../components/ui/Skeleton.js';
 import { ToastContainer, ToastType } from '../../components/ui/Toast.js';
 import { EventItem } from '../events/EventsDiscoveryPage.js';
+import { EditProfileModal } from '../profile/EditProfileModal.js';
 import {
   ShieldCheck,
   Calendar,
@@ -40,6 +41,10 @@ export const DashboardPage: React.FC = () => {
   const { user, setUser } = useAuthStore();
   const [savingPrivacy, setSavingPrivacy] = useState(false);
   const [savingZone, setSavingZone] = useState(false);
+  const [settingsModalOpen, setSettingsModalOpen] = useState(false);
+  const [settingsSection, setSettingsSection] = useState<
+    'profile' | 'privacy' | 'danger'
+  >('profile');
 
   const [myEvents, setMyEvents] = useState<EventItem[]>([]);
   const [recommendedEvents, setRecommendedEvents] = useState<EventItem[]>([]);
@@ -473,7 +478,7 @@ export const DashboardPage: React.FC = () => {
               </div>
             )}
 
-            <div className="pt-4 border-t border-stone-border space-y-2">
+            <div className="pt-4 border-t border-stone-border space-y-2.5">
               <div className="flex items-center justify-between text-xs">
                 <span className="text-stone-muted font-medium">Profile Readiness</span>
                 <span className="text-forest font-bold flex items-center gap-1">
@@ -483,6 +488,17 @@ export const DashboardPage: React.FC = () => {
               <div className="w-full h-1.5 bg-cream rounded-full overflow-hidden border border-stone-border">
                 <div className="w-full h-full bg-forest rounded-full" />
               </div>
+              <Button
+                size="sm"
+                variant="outline"
+                className="w-full mt-2"
+                onClick={() => {
+                  setSettingsSection('profile');
+                  setSettingsModalOpen(true);
+                }}
+              >
+                Edit Profile &amp; Photo
+              </Button>
             </div>
           </Card>
 
@@ -544,6 +560,29 @@ export const DashboardPage: React.FC = () => {
                   }
                 />
               </div>
+
+              <div className="flex items-center justify-between gap-2 pt-3 border-t border-stone-border/70">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSettingsSection('privacy');
+                    setSettingsModalOpen(true);
+                  }}
+                  className="text-xs font-semibold text-forest hover:underline"
+                >
+                  All Privacy &amp; Alerts
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSettingsSection('danger');
+                    setSettingsModalOpen(true);
+                  }}
+                  className="text-xs font-semibold text-red-600 hover:underline"
+                >
+                  Delete Account
+                </button>
+              </div>
             </div>
           </Card>
 
@@ -560,6 +599,13 @@ export const DashboardPage: React.FC = () => {
           </Card>
         </div>
       </div>
+
+      <EditProfileModal
+        isOpen={settingsModalOpen}
+        onClose={() => setSettingsModalOpen(false)}
+        initialSection={settingsSection}
+        onUpdated={(msg) => addToast('success', msg)}
+      />
 
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>

@@ -3,6 +3,14 @@ import {
   CommunityDomain,
 } from '../../constants/communities.js';
 
+export interface CommunityMemberPreview {
+  id: string;
+  name: string;
+  department: string;
+  year: string;
+  avatarUrl: string;
+}
+
 export interface CommunityItem {
   id: string;
   name: string;
@@ -15,3 +23,8 @@ export interface CommunityItem {
   createdBy: string | null;
   createdAt: string;
 }
+
+export interface CommunityDetail extends CommunityItem {
+  members: CommunityMemberPreview[];
+}
+

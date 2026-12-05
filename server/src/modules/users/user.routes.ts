@@ -10,6 +10,7 @@ import {
   updateProfileSchema,
   onboardingSchema,
   updatePrivacySchema,
+  updateNotificationPrefsSchema,
   getUserParamsSchema,
 } from './user.validation.js';
 
@@ -45,6 +46,12 @@ router.post('/me/avatar', authenticate, uploadLimiter, upload.single('avatar'), 
 );
 router.patch('/privacy', authenticate, validateBody(updatePrivacySchema), (req, res, next) =>
   userController.updatePrivacy(req, res, next)
+);
+router.patch(
+  '/me/notifications',
+  authenticate,
+  validateBody(updateNotificationPrefsSchema),
+  (req, res, next) => userController.updateNotificationPrefs(req, res, next)
 );
 router.delete('/me', authenticate, (req, res, next) => userController.deleteMe(req, res, next));
 

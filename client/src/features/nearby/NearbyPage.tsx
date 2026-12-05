@@ -341,15 +341,20 @@ export const NearbyPage: React.FC = () => {
               >
                 <div className="space-y-4">
                   <div className="flex items-start gap-3.5">
-                    <Avatar
-                      name={person.name}
-                      src={person.avatarUrl}
-                      size="lg"
-                    />
+                    <Link to={`/profile/${person.id}`} className="shrink-0">
+                      <Avatar
+                        name={person.name}
+                        src={person.avatarUrl}
+                        size="lg"
+                      />
+                    </Link>
                     <div className="min-w-0 flex-1">
-                      <h3 className="text-base font-bold text-stone-text truncate">
+                      <Link
+                        to={`/profile/${person.id}`}
+                        className="text-base font-bold text-stone-text hover:text-forest transition-colors truncate block"
+                      >
                         {person.name}
-                      </h3>
+                      </Link>
                       <p className="text-xs text-stone-muted truncate mt-0.5">
                         {deptYear || 'TIET Student'}
                       </p>

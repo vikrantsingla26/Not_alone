@@ -33,7 +33,6 @@ export const AppRoutes: React.FC = () => {
         <Route path="/communities" element={<CommunitiesPage />} />
         <Route path="/about" element={<AboutPage />} />
         <Route path="/contact" element={<ContactPage />} />
-        <Route path="/profile/:id" element={<UserProfilePage />} />
         <Route path="/privacy" element={<PrivacyPage />} />
         <Route path="/terms" element={<TermsPage />} />
         <Route path="/community-guidelines" element={<CommunityGuidelinesPage />} />
@@ -53,6 +52,7 @@ export const AppRoutes: React.FC = () => {
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/nearby" element={<NearbyPage />} />
           <Route path="/messages" element={<MessagesPage />} />
+          <Route path="/profile/:id" element={<UserProfilePage />} />
           <Route path="/events/create" element={<CreateEventPage />} />
           <Route path="/connections" element={<Navigate to="/dashboard" replace />} />
           <Route path="/notifications" element={<Navigate to="/dashboard" replace />} />

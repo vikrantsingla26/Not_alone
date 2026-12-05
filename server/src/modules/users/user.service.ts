@@ -4,13 +4,17 @@ import { RefreshTokenSession } from '../auth/refreshToken.model.js';
 import { Connection, pairKeyOf } from '../social/connection.model.js';
 import { Message } from '../social/message.model.js';
 import { Community } from '../communities/community.model.js';
+import { Event } from '../events/event.model.js';
 import { Notification } from '../notifications/notification.model.js';
 import { ContactMessage } from '../contact/contactMessage.model.js';
 import { createAuditLog } from '../audit/audit.model.js';
 import { AppError } from '../../middleware/errorHandler.js';
 import { validateImageMagicBytes } from '../../utils/fileValidation.js';
 import { uploadImageBuffer, deleteImage } from '../../utils/cloudinary.js';
-import { IUserPrivacySettings } from '../../types/index.js';
+import {
+  IUserNotificationPrefs,
+  IUserPrivacySettings,
+} from '../../types/index.js';
 
 export class UserService {
   public async getUserById(userId: string): Promise<IUserDocument> {
@@ -28,25 +32,67 @@ export class UserService {
     year?: string;
     profileImage: { url: string };
     bio?: string;
-    interests?: string[];
-    preferredActivities?: string[];
+    zone: string | null;
+    interests: string[];
+    preferredActivities: string[];
     role: string;
+    connectionStatus: 'self' | 'none' | 'pending_sent' | 'pending_received' | 'accepted' | 'declined';
+    connectionId?: string;
+    eventsAttended: Array<{ id: string; title: string; category: string; startsAt: Date }>;
     createdAt: Date;
   }> {
     const user = await this.getUserById(userId);
+    if (user.isSuspended) {
+      throw new AppError('User profile unavailable', 404, 'USER_NOT_FOUND');
+    }
 
-    if (requestingUserId && requestingUserId !== userId) {
-      const blocked = await Connection.findOne({
+    const isSelf = Boolean(requestingUserId && user._id.toString() === requestingUserId);
+    let connectionStatus:
+      | 'self'
+      | 'none'
+      | 'pending_sent'
+      | 'pending_received'
+      | 'accepted'
+      | 'declined' = isSelf ? 'self' : 'none';
+    let connectionId: string | undefined;
+
+    if (requestingUserId && !isSelf) {
+      const existingConn = await Connection.findOne({
         pairKey: pairKeyOf(requestingUserId, userId),
-        status: 'blocked',
       }).lean();
-      if (blocked) {
-        throw new AppError('User profile unavailable', 403, 'FORBIDDEN');
+
+      if (existingConn) {
+        if (existingConn.status === 'blocked') {
+          throw new AppError('User profile unavailable', 403, 'FORBIDDEN');
+        }
+        connectionId = existingConn._id.toString();
+        if (existingConn.status === 'accepted') {
+          connectionStatus = 'accepted';
+        } else if (existingConn.status === 'declined') {
+          connectionStatus = 'declined';
+        } else if (existingConn.status === 'pending') {
+          connectionStatus =
+            existingConn.requester.toString() === requestingUserId
+              ? 'pending_sent'
+              : 'pending_received';
+        }
       }
     }
 
-    const isSelf = requestingUserId && user._id.toString() === requestingUserId;
     const canSeeInterests = isSelf || user.privacySettings.showInterests;
+    const canSeeZone = isSelf || user.privacySettings.showLocation !== false;
+    const canSeeEvents = isSelf || user.privacySettings.showInParticipantLists;
+
+    const attendedRaw = canSeeEvents
+      ? await Event.find({
+          attendees: user._id,
+          status: { $ne: 'cancelled' },
+        })
+          .sort({ startsAt: -1 })
+          .limit(6)
+          .select('title category startsAt')
+          .lean()
+      : [];
 
     return {
       _id: user._id,
@@ -55,11 +101,18 @@ export class UserService {
       year: user.year,
       profileImage: { url: user.profileImage?.url || '' },
       bio: user.bio,
-      ...(canSeeInterests && {
-        interests: user.interests,
-        preferredActivities: user.preferredActivities,
-      }),
+      zone: canSeeZone ? user.location?.zone ?? null : null,
+      interests: canSeeInterests ? user.interests : [],
+      preferredActivities: canSeeInterests ? user.preferredActivities : [],
       role: user.role,
+      connectionStatus,
+      ...(connectionId ? { connectionId } : {}),
+      eventsAttended: attendedRaw.map((e) => ({
+        id: e._id.toString(),
+        title: e.title,
+        category: e.category,
+        startsAt: e.startsAt,
+      })),
       createdAt: user.createdAt,
     };
   }
@@ -179,6 +232,28 @@ export class UserService {
       action: 'USER_PRIVACY_UPDATED',
       actor: user._id,
       metadata: settings,
+    });
+
+    return user;
+  }
+
+  public async updateNotificationPrefs(
+    userId: string,
+    prefs: Partial<IUserNotificationPrefs>
+  ): Promise<IUserDocument> {
+    const user = await this.getUserById(userId);
+
+    user.notificationPrefs = {
+      ...user.notificationPrefs,
+      ...prefs,
+    };
+
+    await user.save();
+
+    await createAuditLog({
+      action: 'USER_NOTIFICATION_PREFS_UPDATED',
+      actor: user._id,
+      metadata: prefs,
     });
 
     return user;

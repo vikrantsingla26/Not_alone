@@ -1,5 +1,6 @@
 import { Types } from 'mongoose';
 import { Community, ICommunityDocument } from './community.model.js';
+import { Connection } from '../social/connection.model.js';
 import {
   CommunityBadgeVariant,
   CommunityDomain,
@@ -243,6 +244,68 @@ export class CommunityService {
     }
 
     return formatCommunity(community, userId);
+  }
+
+  public async getCommunityById(communityId: string, viewerId?: string) {
+    const community = await Community.findById(communityId)
+      .populate(
+        'members',
+        'name department year profileImage deletedAt isSuspended'
+      )
+      .lean();
+
+    if (!community) {
+      throw new AppError('Community not found', 404, 'COMMUNITY_NOT_FOUND');
+    }
+
+    const base = formatCommunity(community, viewerId);
+
+    // Protect member identities from unauthenticated scraping & respect blocks
+    if (!viewerId) {
+      return {
+        ...base,
+        members: [],
+      };
+    }
+
+    const blockedConns = await Connection.find({
+      status: 'blocked',
+      $or: [{ requester: viewerId }, { recipient: viewerId }],
+    })
+      .select('requester recipient')
+      .lean();
+
+    const blockedSet = new Set<string>();
+    for (const c of blockedConns) {
+      blockedSet.add(
+        c.requester.toString() === viewerId
+          ? c.recipient.toString()
+          : c.requester.toString()
+      );
+    }
+
+    const rawMembers = (community.members as unknown as Array<any>) || [];
+    const members = rawMembers
+      .filter(
+        (m) =>
+          m?._id &&
+          !m.deletedAt &&
+          !m.isSuspended &&
+          !blockedSet.has(m._id.toString())
+      )
+      .slice(0, 50)
+      .map((m) => ({
+        id: m._id.toString(),
+        name: m.name,
+        department: m.department || '',
+        year: m.year || '',
+        avatarUrl: m.profileImage?.url || '',
+      }));
+
+    return {
+      ...base,
+      members,
+    };
   }
 }
 

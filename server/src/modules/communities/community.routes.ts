@@ -24,6 +24,12 @@ router.get(
   (req, res, next) => communityController.listCommunities(req, res, next)
 );
 
+router.get(
+  '/:id',
+  validateParams(communityIdParamsSchema),
+  (req, res, next) => communityController.getCommunity(req, res, next)
+);
+
 router.post(
   '/',
   authenticate,
