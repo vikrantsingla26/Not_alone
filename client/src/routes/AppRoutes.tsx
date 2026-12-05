@@ -11,6 +11,7 @@ import { CreateEventPage } from '../features/events/CreateEventPage.js';
 import { CommunitiesPage } from '../features/communities/CommunitiesPage.js';
 import { DiscoverPage } from '../features/discover/DiscoverPage.js';
 import { AboutPage } from '../features/about/AboutPage.js';
+import { ContactPage } from '../features/contact/ContactPage.js';
 import { NearbyPage } from '../features/nearby/NearbyPage.js';
 import { MessagesPage } from '../features/messages/MessagesPage.js';
 import { UserProfilePage } from '../features/profile/UserProfilePage.js';
@@ -31,6 +32,7 @@ export const AppRoutes: React.FC = () => {
         <Route path="/events/:id" element={<EventDetailsPage />} />
         <Route path="/communities" element={<CommunitiesPage />} />
         <Route path="/about" element={<AboutPage />} />
+        <Route path="/contact" element={<ContactPage />} />
         <Route path="/profile/:id" element={<UserProfilePage />} />
         <Route path="/privacy" element={<PrivacyPage />} />
         <Route path="/terms" element={<TermsPage />} />

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { LogOut, Shield, User as UserIcon, Menu, X, Compass, Calendar, Users, HeartHandshake, MapPin, MessageSquare } from 'lucide-react';
+import { LogOut, Shield, User as UserIcon, Menu, X, Compass, Calendar, Users, HeartHandshake, MapPin, MessageSquare, Mail } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore.js';
 import { useNotificationStore } from '../../store/notificationStore.js';
 import { Avatar } from '../ui/Avatar.js';
@@ -106,6 +106,14 @@ export const Navbar: React.FC = () => {
           >
             About
           </NavLink>
+          <NavLink
+            to="/contact"
+            className={({ isActive }) =>
+              `hover:text-forest transition-colors ${isActive ? 'text-forest font-semibold' : ''}`
+            }
+          >
+            Contact
+          </NavLink>
           {user?.role === 'admin' && (
             <NavLink
               to="/admin"
@@ -202,6 +210,15 @@ export const Navbar: React.FC = () => {
                   >
                     <Users className="w-4 h-4 text-stone-muted" />
                     Communities
+                  </Link>
+
+                  <Link
+                    to="/contact"
+                    onClick={() => setDropdownOpen(false)}
+                    className="flex items-center gap-2.5 px-4 py-2.5 text-xs font-medium text-stone-text hover:bg-cream transition-colors"
+                  >
+                    <Mail className="w-4 h-4 text-stone-muted" />
+                    Contact / Bugs
                   </Link>
 
                   {user.role === 'admin' && (
@@ -315,6 +332,14 @@ export const Navbar: React.FC = () => {
             >
               <HeartHandshake className="w-4 h-4 text-forest" />
               About
+            </Link>
+            <Link
+              to="/contact"
+              onClick={() => setMobileMenuOpen(false)}
+              className="flex items-center gap-3 py-2 px-3 rounded-xl hover:bg-cream"
+            >
+              <Mail className="w-4 h-4 text-forest" />
+              Contact / Report Bug
             </Link>
             {user?.role === 'admin' && (
               <Link

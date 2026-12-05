@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ShieldCheck, Heart } from 'lucide-react';
+import { ShieldCheck, Heart, Mail } from 'lucide-react';
+import { SUPPORT_EMAIL } from '../../constants/support.js';
 
 export const Footer: React.FC = () => {
   return (
@@ -19,9 +20,21 @@ export const Footer: React.FC = () => {
             </p>
           </div>
 
-          <div className="flex items-center gap-2.5 px-4 py-2 rounded-full bg-cream border border-stone-border text-xs text-forest font-medium">
-            <ShieldCheck className="w-4 h-4 text-forest" />
-            <span>Exclusively for verified @thapar.edu students</span>
+          <div className="space-y-3">
+            <div className="flex items-center gap-2.5 px-4 py-2 rounded-full bg-cream border border-stone-border text-xs text-forest font-medium">
+              <ShieldCheck className="w-4 h-4 text-forest" />
+              <span>Exclusively for verified @thapar.edu students</span>
+            </div>
+            <div className="flex items-center justify-center md:justify-start gap-2 text-xs text-stone-muted">
+              <Mail className="w-3.5 h-3.5 text-terracotta shrink-0" />
+              <span>Contact us:</span>
+              <a
+                href={`mailto:${SUPPORT_EMAIL}`}
+                className="font-semibold text-forest hover:underline"
+              >
+                {SUPPORT_EMAIL}
+              </a>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-7 text-xs font-medium text-stone-muted">
@@ -36,6 +49,9 @@ export const Footer: React.FC = () => {
             </Link>
             <Link to="/about" className="hover:text-forest transition-colors">
               About
+            </Link>
+            <Link to="/contact" className="hover:text-forest transition-colors">
+              Contact Us
             </Link>
             <Link to="/privacy" className="hover:text-forest transition-colors">
               Privacy Policy

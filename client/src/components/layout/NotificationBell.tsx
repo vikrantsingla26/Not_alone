@@ -2,8 +2,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Bell,
+  Bug,
   Calendar,
   CheckCheck,
+  LifeBuoy,
   Megaphone,
   MessageSquare,
   UserCheck,
@@ -21,6 +23,8 @@ const TYPE_ICON: Record<LiveNotificationType, React.ReactNode> = {
   new_message: <MessageSquare className="w-4 h-4 text-forest shrink-0" />,
   announcement: <Megaphone className="w-4 h-4 text-terracotta shrink-0" />,
   event_update: <Calendar className="w-4 h-4 text-forest shrink-0" />,
+  support_message: <Bug className="w-4 h-4 text-terracotta shrink-0" />,
+  support_reply: <LifeBuoy className="w-4 h-4 text-forest shrink-0" />,
 };
 
 const formatRelativeTime = (iso: string): string => {

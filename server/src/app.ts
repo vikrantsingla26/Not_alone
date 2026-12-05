@@ -14,6 +14,7 @@ import { eventRoutes } from './modules/events/event.routes.js';
 import { announcementRoutes } from './modules/announcements/announcement.routes.js';
 import { communityRoutes } from './modules/communities/community.routes.js';
 import { notificationRoutes } from './modules/notifications/notification.routes.js';
+import { contactRoutes } from './modules/contact/contact.routes.js';
 import { adminRoutes } from './modules/admin/admin.routes.js';
 
 export const createApp = (): Express => {
@@ -90,6 +91,7 @@ export const createApp = (): Express => {
   app.use('/api/v1/announcements', announcementRoutes);
   app.use('/api/v1/communities', communityRoutes);
   app.use('/api/v1/notifications', notificationRoutes);
+  app.use('/api/v1/contact', contactRoutes);
   app.use('/api/v1/admin', adminRoutes);
 
   // 404 Handler for unhandled routes

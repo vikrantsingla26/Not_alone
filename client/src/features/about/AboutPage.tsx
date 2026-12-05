@@ -1,7 +1,8 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, ShieldCheck } from 'lucide-react';
+import { ArrowRight, ShieldCheck, Mail } from 'lucide-react';
 import { Button } from '../../components/ui/Button.js';
+import { SUPPORT_EMAIL } from '../../constants/support.js';
 
 const ABOUT_IMAGES = {
   problem: {
@@ -314,12 +315,26 @@ export const AboutPage: React.FC = () => {
                 Be part of NotAlone
               </Button>
             </Link>
-            <Link to="/discover">
-              <Button size="lg" variant="outline">
-                See how it works
+            <Link to="/contact">
+              <Button size="lg" variant="outline" leftIcon={<Mail className="w-4 h-4" />}>
+                Contact / Report a Bug
               </Button>
             </Link>
           </div>
+          <p className="text-xs text-stone-muted pt-2">
+            Need help or found a bug? Email{' '}
+            <a
+              href={`mailto:${SUPPORT_EMAIL}`}
+              className="font-semibold text-forest hover:underline"
+            >
+              {SUPPORT_EMAIL}
+            </a>{' '}
+            or{' '}
+            <Link to="/contact" className="font-semibold text-forest hover:underline">
+              message the admin directly
+            </Link>
+            .
+          </p>
         </div>
       </section>
     </div>

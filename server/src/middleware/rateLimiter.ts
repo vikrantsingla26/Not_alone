@@ -56,3 +56,12 @@ export const socialWriteLimiter = rateLimit({
   legacyHeaders: false,
   handler: standardLimiterHandler,
 });
+
+// Public contact / bug report limiter: 5 submissions per 15 mins per IP
+export const contactLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: env.NODE_ENV === 'test' ? 1000 : 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: standardLimiterHandler,
+});

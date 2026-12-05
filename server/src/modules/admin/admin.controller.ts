@@ -2,6 +2,7 @@ import { Response, NextFunction } from 'express';
 import { Server as SocketIOServer } from 'socket.io';
 import { AuthenticatedRequest } from '../../types/index.js';
 import { adminService } from './admin.service.js';
+import { contactService } from '../contact/contact.service.js';
 import { sendSuccess, sendError } from '../../utils/response.js';
 
 export class AdminController {
@@ -202,6 +203,49 @@ export class AdminController {
     try {
       const result = await adminService.listAuditLogs(req.query as any);
       sendSuccess(res, result.items, undefined, 200, result.meta);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  public async listContactMessages(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      const result = await contactService.listAdminMessages(req.query as any);
+      sendSuccess(
+        res,
+        { items: result.items, openCount: result.openCount },
+        undefined,
+        200,
+        result.meta
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  public async updateContactMessage(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      if (!req.user) {
+        sendError(res, 'UNAUTHORIZED', 'Authentication required', 401);
+        return;
+      }
+      const io = req.app.get('io') as SocketIOServer | undefined;
+      const updated = await contactService.updateAdminMessage(
+        req.params.id as string,
+        req.user._id.toString(),
+        req.body,
+        io,
+        req.ip
+      );
+      sendSuccess(res, updated, 'Support message updated');
     } catch (error) {
       next(error);
     }

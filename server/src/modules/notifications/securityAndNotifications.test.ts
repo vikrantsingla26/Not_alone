@@ -8,6 +8,7 @@ import { User, IUserDocument } from '../users/user.model.js';
 import { Connection, pairKeyOf } from '../social/connection.model.js';
 import { Message } from '../social/message.model.js';
 import { Notification } from './notification.model.js';
+import { ContactMessage } from '../contact/contactMessage.model.js';
 import { signAccessToken } from '../../utils/tokens.js';
 import { COOKIE_ACCESS_NAME } from '../../utils/cookies.js';
 
@@ -29,6 +30,7 @@ describe('Security Hardening, Unread Messages & Live Notifications Tests', () =>
       Connection.deleteMany({}),
       Message.deleteMany({}),
       Notification.deleteMany({}),
+      ContactMessage.deleteMany({}),
     ]);
 
     alice = await User.create({
@@ -244,5 +246,131 @@ describe('Security Hardening, Unread Messages & Live Notifications Tests', () =>
       .get('/api/v1/notifications')
       .set('Authorization', `Bearer ${bobToken}`);
     expect(bobNotifsOptOut.body.data.unreadCount).toBe(0);
+  });
+
+  it('Lets any visitor or student send bug/support messages to admins, notifies admins live, and handles admin replies securely', async () => {
+    httpServer = http.createServer(app);
+    initSocket(httpServer, app);
+    await new Promise<void>((resolve) => httpServer!.listen(0, resolve));
+    const port = (httpServer.address() as { port: number }).port;
+
+    const adminSock = clientIo(`http://localhost:${port}`, {
+      transports: ['websocket'],
+      extraHeaders: { Cookie: `${COOKIE_ACCESS_NAME}=${adminToken}` },
+    });
+    const aliceSock = clientIo(`http://localhost:${port}`, {
+      transports: ['websocket'],
+      extraHeaders: { Cookie: `${COOKIE_ACCESS_NAME}=${aliceToken}` },
+    });
+    activeSockets.push(adminSock, aliceSock);
+
+    await Promise.all([
+      new Promise<void>((resolve, reject) => {
+        adminSock.on('connect', () => resolve());
+        adminSock.on('connect_error', reject);
+      }),
+      new Promise<void>((resolve, reject) => {
+        aliceSock.on('connect', () => resolve());
+        aliceSock.on('connect_error', reject);
+      }),
+    ]);
+
+    const adminNotifPromise = new Promise<{ type: string; title: string; link: string }>(
+      (resolve) => {
+        adminSock.once('notification:new', resolve);
+      }
+    );
+
+    // 1. Unauthenticated visitor can report a login bug (requires valid CSRF header)
+    const guestSubmit = await request(app)
+      .post('/api/v1/contact')
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        senderName: 'Fresher Visitor',
+        senderEmail: 'visitor@thapar.edu',
+        category: 'bug',
+        subject: 'Google sign-in redirect loop',
+        message: 'Clicking Login on mobile Safari loops back to /login page.',
+        pageUrl: '/login',
+      });
+    expect(guestSubmit.status).toBe(201);
+
+    const adminNotif = await adminNotifPromise;
+    expect(adminNotif.type).toBe('support_message');
+    expect(adminNotif.link).toBe('/admin?tab=support');
+
+    // 2. Signed-in student submits feedback
+    const studentSubmit = await request(app)
+      .post('/api/v1/contact')
+      .set('Authorization', `Bearer ${aliceToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        senderName: 'Spoofed Name Ignored',
+        senderEmail: 'spoof@example.com',
+        category: 'feature',
+        subject: 'Add Hostel O study room circle',
+        message: 'Would love a dedicated study circle tag for evening exam prep.',
+        pageUrl: '/communities',
+      });
+    expect(studentSubmit.status).toBe(201);
+    expect(studentSubmit.body.data.senderName).toBe('Alice Singh');
+    expect(studentSubmit.body.data.senderEmail).toBe('alice_be24@thapar.edu');
+    const ticketId = studentSubmit.body.data.id;
+
+    // 3. Student cannot read other users' tickets or access /admin/contact (403)
+    const nonAdminInbox = await request(app)
+      .get('/api/v1/admin/contact')
+      .set('Authorization', `Bearer ${bobToken}`);
+    expect(nonAdminInbox.status).toBe(403);
+
+    const bobMine = await request(app)
+      .get('/api/v1/contact/mine')
+      .set('Authorization', `Bearer ${bobToken}`);
+    expect(bobMine.status).toBe(200);
+    expect(bobMine.body.data).toHaveLength(0);
+
+    // 4. Admin lists both tickets and replies to Alice, notifying Alice live
+    const adminInbox = await request(app)
+      .get('/api/v1/admin/contact')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(adminInbox.status).toBe(200);
+    expect(adminInbox.body.data.items).toHaveLength(2);
+    expect(adminInbox.body.data.openCount).toBe(2);
+
+    const aliceReplyNotif = new Promise<{ type: string; body: string }>((resolve) => {
+      aliceSock.once('notification:new', resolve);
+    });
+
+    const replyRes = await request(app)
+      .patch(`/api/v1/admin/contact/${ticketId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({
+        status: 'resolved',
+        adminReply: 'Added in Communities — check the Academic Circles tab!',
+      });
+    expect(replyRes.status).toBe(200);
+    expect(replyRes.body.data.status).toBe('resolved');
+
+    const aliceNotif = await aliceReplyNotif;
+    expect(aliceNotif.type).toBe('support_reply');
+    expect(aliceNotif.body).toContain('Added in Communities');
+
+    // 5. Alice sees admin reply in GET /contact/mine
+    const aliceMine = await request(app)
+      .get('/api/v1/contact/mine')
+      .set('Authorization', `Bearer ${aliceToken}`);
+    expect(aliceMine.status).toBe(200);
+    expect(aliceMine.body.data[0].adminReply).toContain('Added in Communities');
+
+    // 6. DPDP deletion anonymizes Alice's submitted support message
+    await request(app)
+      .delete('/api/v1/users/me')
+      .set('Authorization', `Bearer ${aliceToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest');
+
+    const updatedTicket = await ContactMessage.findById(ticketId).lean();
+    expect(updatedTicket?.senderName).toBe('Former Student');
+    expect(updatedTicket?.senderEmail).toContain('@deleted.notalone.local');
   });
 });

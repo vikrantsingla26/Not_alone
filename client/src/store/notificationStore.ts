@@ -6,7 +6,9 @@ export type LiveNotificationType =
   | 'connection_accepted'
   | 'new_message'
   | 'announcement'
-  | 'event_update';
+  | 'event_update'
+  | 'support_message'
+  | 'support_reply';
 
 export interface NotificationItem {
   id: string;

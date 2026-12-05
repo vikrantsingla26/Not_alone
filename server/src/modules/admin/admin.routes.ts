@@ -19,6 +19,11 @@ import {
   createAnnouncementSchema,
   listAuditQuerySchema,
 } from './admin.validation.js';
+import {
+  contactIdParamsSchema,
+  listContactQuerySchema,
+  updateContactSchema,
+} from '../contact/contact.validation.js';
 
 const router = Router();
 
@@ -90,6 +95,19 @@ router.get(
   '/audit',
   validateQuery(listAuditQuerySchema),
   (req, res, next) => adminController.listAuditLogs(req, res, next)
+);
+
+router.get(
+  '/contact',
+  validateQuery(listContactQuerySchema),
+  (req, res, next) => adminController.listContactMessages(req, res, next)
+);
+
+router.patch(
+  '/contact/:id',
+  validateParams(contactIdParamsSchema),
+  validateBody(updateContactSchema),
+  (req, res, next) => adminController.updateContactMessage(req, res, next)
 );
 
 export const adminRoutes = router;

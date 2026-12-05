@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Users,
   Calendar,
@@ -13,6 +14,8 @@ import {
   Ban,
   CheckCircle2,
   Trash2,
+  LifeBuoy,
+  Mail,
 } from 'lucide-react';
 import { api, ApiError } from '../../lib/api.js';
 import { ZONES } from '../../constants/zones.js';
@@ -35,6 +38,8 @@ import { EventForm, EventFormValues } from '../events/EventForm.js';
 import { EventCategory, VerifiedVenue } from '../../constants/venues.js';
 import { CommunityItem } from '../communities/types.js';
 import { CreateCommunityModal } from '../communities/CreateCommunityModal.js';
+import { ContactStatus, SupportTicketItem } from '../contact/ContactPage.js';
+import { SUPPORT_EMAIL } from '../../constants/support.js';
 
 interface AdminStats {
   totalUsers: number;
@@ -44,6 +49,7 @@ interface AdminStats {
   activeEvents: number;
   pendingReports: number;
   messagesSent7d: number;
+  openSupportMessages?: number;
 }
 
 interface AdminUserRow {
@@ -108,7 +114,21 @@ interface AuditLogRow {
 
 export const AdminDashboardPage: React.FC = () => {
   const { user: currentUser } = useAuthStore();
-  const [activeTab, setActiveTab] = useState('overview');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialTab = searchParams.get('tab') || 'overview';
+  const [activeTab, setActiveTab] = useState(initialTab);
+
+  useEffect(() => {
+    const paramTab = searchParams.get('tab');
+    if (paramTab && paramTab !== activeTab) {
+      setActiveTab(paramTab);
+    }
+  }, [searchParams, activeTab]);
+
+  const handleTabChange = (nextTab: string) => {
+    setActiveTab(nextTab);
+    setSearchParams(nextTab === 'overview' ? {} : { tab: nextTab });
+  };
 
   const [toasts, setToasts] = useState<
     Array<{ id: string; type: ToastType; message: string }>
@@ -295,6 +315,64 @@ export const AdminDashboardPage: React.FC = () => {
     }
   }, [auditPage, auditActor, auditAction]);
 
+  // Support / Bug messages tab state
+  const [supportTickets, setSupportTickets] = useState<SupportTicketItem[]>([]);
+  const [supportLoading, setSupportLoading] = useState(false);
+  const [supportError, setSupportError] = useState<string | null>(null);
+  const [supportStatusFilter, setSupportStatusFilter] = useState('all');
+  const [supportCategoryFilter, setSupportCategoryFilter] = useState('all');
+  const [supportPage, setSupportPage] = useState(1);
+  const [supportTotalPages, setSupportTotalPages] = useState(1);
+  const [selectedTicket, setSelectedTicket] = useState<SupportTicketItem | null>(null);
+  const [ticketReply, setTicketReply] = useState('');
+  const [ticketStatus, setTicketStatus] = useState<ContactStatus>('resolved');
+  const [savingTicket, setSavingTicket] = useState(false);
+
+  const fetchSupportTickets = useCallback(async () => {
+    setSupportLoading(true);
+    setSupportError(null);
+    try {
+      const params = new URLSearchParams({ page: String(supportPage) });
+      if (supportStatusFilter !== 'all') params.set('status', supportStatusFilter);
+      if (supportCategoryFilter !== 'all') params.set('category', supportCategoryFilter);
+      const res = await api.get<{ items: SupportTicketItem[]; openCount: number }>(
+        `/admin/contact?${params.toString()}`
+      );
+      setSupportTickets(res.data?.items || []);
+      setSupportTotalPages(res.meta?.totalPages || 1);
+    } catch (err) {
+      setSupportError(
+        err instanceof ApiError ? err.message : 'Failed to load support messages'
+      );
+    } finally {
+      setSupportLoading(false);
+    }
+  }, [supportPage, supportStatusFilter, supportCategoryFilter]);
+
+  const handleSaveTicket = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedTicket) return;
+    setSavingTicket(true);
+    try {
+      await api.patch(`/admin/contact/${selectedTicket.id}`, {
+        status: ticketStatus,
+        adminReply: ticketReply.trim(),
+      });
+      addToast('success', 'Support message updated.');
+      setSelectedTicket(null);
+      setTicketReply('');
+      fetchSupportTickets();
+      fetchStats();
+    } catch (err) {
+      addToast(
+        'error',
+        err instanceof ApiError ? err.message : 'Failed to update message.'
+      );
+    } finally {
+      setSavingTicket(false);
+    }
+  };
+
   // Initial & tab-driven fetches
   useEffect(() => {
     fetchStats();
@@ -305,6 +383,7 @@ export const AdminDashboardPage: React.FC = () => {
     else if (activeTab === 'reports') fetchReports();
     else if (activeTab === 'events') fetchEvents();
     else if (activeTab === 'communities') fetchCommunities();
+    else if (activeTab === 'support') fetchSupportTickets();
     else if (activeTab === 'announcements') fetchAnnouncements();
     else if (activeTab === 'audit') fetchAudit();
   }, [
@@ -313,6 +392,7 @@ export const AdminDashboardPage: React.FC = () => {
     fetchReports,
     fetchEvents,
     fetchCommunities,
+    fetchSupportTickets,
     fetchAnnouncements,
     fetchAudit,
   ]);
@@ -533,11 +613,12 @@ export const AdminDashboardPage: React.FC = () => {
             { id: 'reports', label: 'Reports', count: stats?.pendingReports },
             { id: 'events', label: 'Events' },
             { id: 'communities', label: 'Communities' },
+            { id: 'support', label: 'Support & Bugs', count: stats?.openSupportMessages },
             { id: 'announcements', label: 'Announcements' },
             { id: 'audit', label: 'Audit Log' },
           ]}
           activeTab={activeTab}
-          onChange={setActiveTab}
+          onChange={handleTabChange}
           className="w-fit"
         />
       </div>
@@ -1049,7 +1130,148 @@ export const AdminDashboardPage: React.FC = () => {
         </Card>
       )}
 
-      {/* TAB 6: ANNOUNCEMENTS */}
+      {/* TAB 6: SUPPORT & BUGS */}
+      {activeTab === 'support' && (
+        <Card padding="md" className="space-y-5 border-stone-border shadow-soft bg-white">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <LifeBuoy className="w-4 h-4 text-forest" />
+                <h3 className="text-lg font-bold font-serif text-stone-text">
+                  User Messages &amp; Bug Reports
+                </h3>
+              </div>
+              <p className="text-xs text-stone-muted">
+                Direct inquiries from Contact Us ({SUPPORT_EMAIL}). Replies notify signed-in users live.
+              </p>
+            </div>
+            <div className="flex items-center gap-3">
+              <div className="w-40">
+                <Select
+                  value={supportCategoryFilter}
+                  onChange={(e) => {
+                    setSupportCategoryFilter(e.target.value);
+                    setSupportPage(1);
+                  }}
+                  options={[
+                    { value: 'all', label: 'All Topics' },
+                    { value: 'bug', label: 'Bug Report' },
+                    { value: 'feature', label: 'Feature Request' },
+                    { value: 'account', label: 'Account Issue' },
+                    { value: 'safety', label: 'Safety' },
+                    { value: 'other', label: 'Other' },
+                  ]}
+                />
+              </div>
+              <div className="w-36">
+                <Select
+                  value={supportStatusFilter}
+                  onChange={(e) => {
+                    setSupportStatusFilter(e.target.value);
+                    setSupportPage(1);
+                  }}
+                  options={[
+                    { value: 'all', label: 'All Statuses' },
+                    { value: 'open', label: 'Open' },
+                    { value: 'reviewing', label: 'Reviewing' },
+                    { value: 'resolved', label: 'Resolved' },
+                  ]}
+                />
+              </div>
+            </div>
+          </div>
+
+          {supportLoading ? (
+            <Skeleton className="h-48 w-full" />
+          ) : supportError ? (
+            <ErrorState message={supportError} onRetry={fetchSupportTickets} />
+          ) : supportTickets.length === 0 ? (
+            <p className="text-xs text-stone-muted py-4">
+              No support messages or bug reports matched the selected filters.
+            </p>
+          ) : (
+            <div className="space-y-3">
+              {supportTickets.map((t) => (
+                <div
+                  key={t.id}
+                  className="p-4 rounded-2xl border border-stone-border bg-cream/35 flex flex-col md:flex-row md:items-start justify-between gap-4"
+                >
+                  <div className="space-y-1.5 flex-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge
+                        variant={
+                          t.status === 'resolved'
+                            ? 'success'
+                            : t.status === 'reviewing'
+                            ? 'sage'
+                            : 'terracotta'
+                        }
+                        size="sm"
+                      >
+                        {t.status}
+                      </Badge>
+                      <Badge variant="neutral" size="sm">
+                        {t.category}
+                      </Badge>
+                      {t.pageUrl && (
+                        <span className="text-[11px] font-mono text-stone-muted">
+                          {t.pageUrl}
+                        </span>
+                      )}
+                    </div>
+
+                    <p className="text-sm font-bold text-stone-text">{t.subject}</p>
+                    <p className="text-xs text-stone-muted leading-relaxed whitespace-pre-wrap">
+                      {t.message}
+                    </p>
+
+                    {t.adminReply && (
+                      <div className="mt-2 p-2.5 rounded-xl bg-sage-light/30 border border-forest/20 text-xs text-stone-text">
+                        <span className="font-bold text-forest">Admin reply: </span>
+                        {t.adminReply}
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-3 text-[11px] text-stone-muted pt-1">
+                      <span>From: <strong>{t.senderName}</strong></span>
+                      <a
+                        href={`mailto:${t.senderEmail}?subject=${encodeURIComponent(`Re: ${t.subject}`)}`}
+                        className="inline-flex items-center gap-1 text-forest hover:underline font-mono"
+                      >
+                        <Mail className="w-3 h-3" />
+                        {t.senderEmail}
+                      </a>
+                      <span>• {new Date(t.createdAt).toLocaleString()}</span>
+                    </div>
+                  </div>
+
+                  <div className="shrink-0">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setSelectedTicket(t);
+                        setTicketReply(t.adminReply || '');
+                        setTicketStatus(t.status);
+                      }}
+                    >
+                      Reply / Update
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <Pagination
+            currentPage={supportPage}
+            totalPages={supportTotalPages}
+            onPageChange={setSupportPage}
+          />
+        </Card>
+      )}
+
+      {/* TAB 7: ANNOUNCEMENTS */}
       {activeTab === 'announcements' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <Card padding="md" className="lg:col-span-5 space-y-4 border-stone-border bg-white">
@@ -1436,6 +1658,64 @@ export const AdminDashboardPage: React.FC = () => {
             Remove Community
           </Button>
         </div>
+      </Modal>
+
+      {/* Support Message Reply Modal */}
+      <Modal
+        isOpen={Boolean(selectedTicket)}
+        onClose={() => setSelectedTicket(null)}
+        title={`Respond: ${selectedTicket?.subject || ''}`}
+        description={`Submitted by ${selectedTicket?.senderName || ''} (${selectedTicket?.senderEmail || ''})`}
+      >
+        {selectedTicket && (
+          <form onSubmit={handleSaveTicket} className="space-y-4">
+            <div className="p-3 rounded-xl bg-cream/60 border border-stone-border text-xs text-stone-text whitespace-pre-wrap">
+              {selectedTicket.message}
+            </div>
+
+            <Select
+              label="Status"
+              value={ticketStatus}
+              onChange={(e) => setTicketStatus(e.target.value as ContactStatus)}
+              options={[
+                { value: 'open', label: 'Open' },
+                { value: 'reviewing', label: 'Reviewing' },
+                { value: 'resolved', label: 'Resolved' },
+              ]}
+            />
+
+            <Textarea
+              label="Admin Reply (sent live to signed-in users)"
+              placeholder="Write an update or resolution note..."
+              value={ticketReply}
+              onChange={(e) => setTicketReply(e.target.value)}
+              maxLength={1500}
+              rows={4}
+            />
+
+            <div className="flex items-center justify-between gap-2 pt-2">
+              <a
+                href={`mailto:${selectedTicket.senderEmail}?subject=${encodeURIComponent(`Re: ${selectedTicket.subject}`)}`}
+                className="text-xs font-semibold text-forest hover:underline inline-flex items-center gap-1"
+              >
+                <Mail className="w-3.5 h-3.5" />
+                Reply via Email
+              </a>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => setSelectedTicket(null)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" variant="primary" isLoading={savingTicket}>
+                  Save Response
+                </Button>
+              </div>
+            </div>
+          </form>
+        )}
       </Modal>
 
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />

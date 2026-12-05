@@ -5,6 +5,7 @@ import { Connection, pairKeyOf } from '../social/connection.model.js';
 import { Message } from '../social/message.model.js';
 import { Community } from '../communities/community.model.js';
 import { Notification } from '../notifications/notification.model.js';
+import { ContactMessage } from '../contact/contactMessage.model.js';
 import { createAuditLog } from '../audit/audit.model.js';
 import { AppError } from '../../middleware/errorHandler.js';
 import { validateImageMagicBytes } from '../../utils/fileValidation.js';
@@ -219,6 +220,15 @@ export class UserService {
         { $pull: { members: user._id } }
       ),
       Notification.deleteMany({ recipient: user._id }),
+      ContactMessage.updateMany(
+        { submittedBy: user._id },
+        {
+          $set: {
+            senderName: 'Former Student',
+            senderEmail: `deleted_${user._id}@deleted.notalone.local`,
+          },
+        }
+      ),
     ]);
 
     // 4. Invalidate all sessions

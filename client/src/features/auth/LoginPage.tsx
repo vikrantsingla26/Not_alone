@@ -1,7 +1,8 @@
 import React from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ShieldCheck, AlertCircle } from 'lucide-react';
 import { Card } from '../../components/ui/Card.js';
+import { SUPPORT_EMAIL } from '../../constants/support.js';
 
 export const LoginPage: React.FC = () => {
   const [searchParams] = useSearchParams();
@@ -100,7 +101,7 @@ export const LoginPage: React.FC = () => {
           </div>
 
           {/* Footnote */}
-          <div className="mt-8 pt-6 border-t border-stone-border/80 text-center">
+          <div className="mt-8 pt-6 border-t border-stone-border/80 text-center space-y-2.5">
             <p className="text-[11px] text-stone-muted leading-relaxed">
               By signing in, you agree to our{' '}
               <a href="/terms" className="text-forest underline hover:text-forest-600">
@@ -115,6 +116,19 @@ export const LoginPage: React.FC = () => {
                 Community Guidelines
               </a>
               .
+            </p>
+            <p className="text-[11px] text-stone-muted">
+              Login trouble or bug to report?{' '}
+              <Link to="/contact" className="text-forest font-semibold underline">
+                Message Admin
+              </Link>{' '}
+              or email{' '}
+              <a
+                href={`mailto:${SUPPORT_EMAIL}`}
+                className="text-forest font-semibold underline"
+              >
+                {SUPPORT_EMAIL}
+              </a>
             </p>
           </div>
         </Card>

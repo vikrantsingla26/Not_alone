@@ -6,6 +6,7 @@ import { Event } from '../events/event.model.js';
 import { Report, ReportStatus } from '../social/report.model.js';
 import { Message } from '../social/message.model.js';
 import { Announcement, AnnouncementTarget } from '../announcements/announcement.model.js';
+import { ContactMessage } from '../contact/contactMessage.model.js';
 import { AuditLog, createAuditLog } from '../audit/audit.model.js';
 import { notificationService } from '../notifications/notification.service.js';
 import { AppError } from '../../middleware/errorHandler.js';
@@ -40,6 +41,7 @@ export class AdminService {
       activeEvents,
       pendingReports,
       messagesSent7d,
+      openSupportMessages,
     ] = await Promise.all([
       User.countDocuments({ deletedAt: null }),
       User.countDocuments({ deletedAt: null, createdAt: { $gte: sevenDaysAgo } }),
@@ -51,6 +53,7 @@ export class AdminService {
       Event.countDocuments({ status: 'upcoming' }),
       Report.countDocuments({ status: { $in: ['open', 'reviewing'] } }),
       Message.countDocuments({ createdAt: { $gte: sevenDaysAgo } }),
+      ContactMessage.countDocuments({ status: { $in: ['open', 'reviewing'] } }),
     ]);
 
     const zoneCountMap = new Map<string, number>();
@@ -79,6 +82,7 @@ export class AdminService {
       activeEvents,
       pendingReports,
       messagesSent7d,
+      openSupportMessages,
     };
   }
 

@@ -5,7 +5,9 @@ export type NotificationType =
   | 'connection_accepted'
   | 'new_message'
   | 'announcement'
-  | 'event_update';
+  | 'event_update'
+  | 'support_message'
+  | 'support_reply';
 
 export interface INotification {
   recipient: Types.ObjectId;
@@ -41,6 +43,8 @@ const NotificationSchema = new Schema<INotificationDocument>(
         'new_message',
         'announcement',
         'event_update',
+        'support_message',
+        'support_reply',
       ],
       required: true,
     },
