@@ -3,6 +3,25 @@ import { VERIFIED_TIET_VENUES, EVENT_CATEGORIES } from '../../constants/venues.j
 
 const objectIdRegex = /^[0-9a-fA-F]{24}$/;
 
+const safeImageSchema = z
+  .string()
+  .trim()
+  .refine(
+    (val) => {
+      if (!val) return true;
+      if (val.startsWith('/') && !val.startsWith('//')) return true;
+      try {
+        const parsed = new URL(val);
+        return parsed.protocol === 'https:';
+      } catch {
+        return false;
+      }
+    },
+    { message: 'Image must be an https:// URL or a safe local path' }
+  )
+  .optional()
+  .or(z.literal(''));
+
 export const eventIdParamsSchema = z.object({
   id: z.string().regex(objectIdRegex, 'Invalid event ID'),
 });
@@ -27,7 +46,7 @@ export const createEventSchema = z.object({
     .string()
     .refine((val) => !Number.isNaN(Date.parse(val)), 'Invalid start date/time'),
   capacity: z.coerce.number().int().min(6, 'Minimum capacity is 6').max(10, 'Maximum capacity is 10'),
-  image: z.string().url().optional().or(z.literal('')),
+  image: safeImageSchema,
 });
 
 export const updateEventSchema = z.object({
@@ -41,5 +60,5 @@ export const updateEventSchema = z.object({
     .optional(),
   capacity: z.coerce.number().int().min(6).max(10).optional(),
   status: z.enum(['upcoming', 'cancelled', 'completed']).optional(),
-  image: z.string().url().optional().or(z.literal('')),
+  image: safeImageSchema,
 });

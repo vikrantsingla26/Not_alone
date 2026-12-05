@@ -9,6 +9,7 @@ import { COOKIE_ACCESS_NAME } from './utils/cookies.js';
 import { User } from './modules/users/user.model.js';
 import { Connection, pairKeyOf } from './modules/social/connection.model.js';
 import { Message } from './modules/social/message.model.js';
+import { notificationService } from './modules/notifications/notification.service.js';
 
 const messageSendSchema = z.object({
   to: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid recipient ID'),
@@ -26,6 +27,16 @@ const userMessageTimestamps = new Map<string, number[]>();
 
 const checkMessageRateLimit = (userId: string): boolean => {
   const now = Date.now();
+
+  // Periodically prune expired keys so idle users cannot accumulate memory
+  if (userMessageTimestamps.size > 1000) {
+    for (const [uid, list] of userMessageTimestamps.entries()) {
+      const active = list.filter((ts) => now - ts < MESSAGE_WINDOW_MS);
+      if (active.length === 0) userMessageTimestamps.delete(uid);
+      else userMessageTimestamps.set(uid, active);
+    }
+  }
+
   const timestamps = userMessageTimestamps.get(userId) || [];
   const recent = timestamps.filter((ts) => now - ts < MESSAGE_WINDOW_MS);
 
@@ -127,7 +138,7 @@ export const initSocket = (
           if (!parsed.success) {
             respond({
               ok: false,
-              error: parsed.error.errors[0]?.message || 'Invalid message payload',
+              error: parsed.error.issues[0]?.message || 'Invalid message payload',
             });
             return;
           }
@@ -149,7 +160,7 @@ export const initSocket = (
 
           // Re-check sender isn't suspended before allowing message
           const senderDoc = await User.findById(userId)
-            .select('_id isSuspended deletedAt')
+            .select('_id name isSuspended deletedAt')
             .lean();
           if (!senderDoc || senderDoc.deletedAt || senderDoc.isSuspended) {
             respond({ ok: false, error: 'Account is unavailable.' });
@@ -184,6 +195,7 @@ export const initSocket = (
           const saved = await Message.create({
             pairKey,
             sender: userId,
+            recipient: to,
             body,
           });
 
@@ -196,6 +208,18 @@ export const initSocket = (
           };
 
           io.to(`user:${userId}`).to(`user:${to}`).emit('message:new', messagePayload);
+
+          await notificationService.notifyUser({
+            recipientId: to,
+            type: 'new_message',
+            title: `Message from ${senderDoc.name}`,
+            body: saved.body.length > 90 ? `${saved.body.slice(0, 87)}...` : saved.body,
+            link: `/messages?user=${userId}`,
+            meta: { fromUserId: userId },
+            io,
+            preferenceKey: 'chatMessages',
+          });
+
           respond({ ok: true, message: messagePayload });
         } catch (err) {
           console.error('Socket message:send error:', err);

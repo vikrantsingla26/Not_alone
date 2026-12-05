@@ -147,8 +147,17 @@ export class AuthService {
       };
     }
 
-    // 3. Verify Nonce if present in payload
-    if (payload.nonce && storedStateCookie.nonce && payload.nonce !== storedStateCookie.nonce) {
+    // 3. Enforce OIDC Nonce verification (strict on live Google OAuth responses)
+    if (!mockPayload) {
+      if (!payload.nonce || !storedStateCookie.nonce || payload.nonce !== storedStateCookie.nonce) {
+        await createAuditLog({
+          action: 'AUTH_NONCE_MISMATCH',
+          ip,
+          metadata: { email: payload.email },
+        });
+        throw new AppError('Nonce mismatch', 400, 'NONCE_MISMATCH');
+      }
+    } else if (payload.nonce && storedStateCookie.nonce && payload.nonce !== storedStateCookie.nonce) {
       await createAuditLog({
         action: 'AUTH_NONCE_MISMATCH',
         ip,

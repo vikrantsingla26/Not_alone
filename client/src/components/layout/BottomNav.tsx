@@ -2,9 +2,11 @@ import React from 'react';
 import { NavLink } from 'react-router-dom';
 import { Home, MapPin, Calendar, MessageSquare, User } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore.js';
+import { useNotificationStore } from '../../store/notificationStore.js';
 
 export const BottomNav: React.FC = () => {
   const { user } = useAuthStore();
+  const { unreadMessages } = useNotificationStore();
 
   if (!user) return null;
 
@@ -12,7 +14,20 @@ export const BottomNav: React.FC = () => {
     { label: 'Home', path: '/dashboard', icon: <Home className="w-5 h-5" /> },
     { label: 'Nearby', path: '/nearby', icon: <MapPin className="w-5 h-5" /> },
     { label: 'Events', path: '/events', icon: <Calendar className="w-5 h-5" /> },
-    { label: 'Messages', path: '/messages', icon: <MessageSquare className="w-5 h-5" /> },
+    {
+      label: 'Messages',
+      path: '/messages',
+      icon: (
+        <span className="relative">
+          <MessageSquare className="w-5 h-5" />
+          {unreadMessages > 0 && (
+            <span className="absolute -top-1.5 -right-2 min-w-[16px] h-[16px] px-1 rounded-full bg-terracotta text-white text-[9px] font-bold flex items-center justify-center leading-none">
+              {unreadMessages > 99 ? '99+' : unreadMessages}
+            </span>
+          )}
+        </span>
+      ),
+    },
     { label: 'Profile', path: `/profile/${user._id}`, icon: <User className="w-5 h-5" /> },
   ];
 

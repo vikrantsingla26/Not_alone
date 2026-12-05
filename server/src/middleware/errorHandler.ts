@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { ZodError } from 'zod';
+import { MulterError } from 'multer';
 import { sendError } from '../utils/response.js';
 import { env } from '../config/env.js';
 
@@ -25,7 +26,7 @@ export const errorHandler = (
 ): Response => {
   // Zod Validation Error
   if (err instanceof ZodError) {
-    const details = err.errors.map((e) => ({
+    const details = err.issues.map((e) => ({
       field: e.path.join('.'),
       message: e.message,
     }));
@@ -35,6 +36,14 @@ export const errorHandler = (
   // Custom App Error
   if (err instanceof AppError) {
     return sendError(res, err.code, err.message, err.statusCode, err.details);
+  }
+
+  // Multer File Upload Errors
+  if (err instanceof MulterError) {
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      return sendError(res, 'FILE_TOO_LARGE', 'Uploaded file exceeds the 2 MB limit', 413);
+    }
+    return sendError(res, 'INVALID_UPLOAD', err.message, 400);
   }
 
   // Mongoose duplicate key error (code 11000)

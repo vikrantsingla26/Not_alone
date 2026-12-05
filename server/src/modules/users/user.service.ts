@@ -1,9 +1,10 @@
 import { Types } from 'mongoose';
 import { User, IUserDocument } from './user.model.js';
 import { RefreshTokenSession } from '../auth/refreshToken.model.js';
-import { Connection } from '../social/connection.model.js';
+import { Connection, pairKeyOf } from '../social/connection.model.js';
 import { Message } from '../social/message.model.js';
 import { Community } from '../communities/community.model.js';
+import { Notification } from '../notifications/notification.model.js';
 import { createAuditLog } from '../audit/audit.model.js';
 import { AppError } from '../../middleware/errorHandler.js';
 import { validateImageMagicBytes } from '../../utils/fileValidation.js';
@@ -32,6 +33,16 @@ export class UserService {
     createdAt: Date;
   }> {
     const user = await this.getUserById(userId);
+
+    if (requestingUserId && requestingUserId !== userId) {
+      const blocked = await Connection.findOne({
+        pairKey: pairKeyOf(requestingUserId, userId),
+        status: 'blocked',
+      }).lean();
+      if (blocked) {
+        throw new AppError('User profile unavailable', 403, 'FORBIDDEN');
+      }
+    }
 
     const isSelf = requestingUserId && user._id.toString() === requestingUserId;
     const canSeeInterests = isSelf || user.privacySettings.showInterests;
@@ -207,6 +218,7 @@ export class UserService {
         { members: user._id },
         { $pull: { members: user._id } }
       ),
+      Notification.deleteMany({ recipient: user._id }),
     ]);
 
     // 4. Invalidate all sessions

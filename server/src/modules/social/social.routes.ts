@@ -2,6 +2,10 @@ import { Router } from 'express';
 import { socialController } from './social.controller.js';
 import { authenticate } from '../../middleware/authenticate.js';
 import {
+  socialWriteLimiter,
+  reportLimiter,
+} from '../../middleware/rateLimiter.js';
+import {
   validateBody,
   validateParams,
   validateQuery,
@@ -34,6 +38,7 @@ router.get('/users/nearby', authenticate, (req, res, next) =>
 router.post(
   '/connections',
   authenticate,
+  socialWriteLimiter,
   validateBody(createConnectionSchema),
   (req, res, next) => socialController.createConnection(req, res, next)
 );
@@ -41,6 +46,7 @@ router.post(
 router.patch(
   '/connections/:id',
   authenticate,
+  socialWriteLimiter,
   validateParams(connectionIdParamsSchema),
   validateBody(updateConnectionSchema),
   (req, res, next) => socialController.respondToConnection(req, res, next)
@@ -50,7 +56,18 @@ router.get('/connections', authenticate, (req, res, next) =>
   socialController.listConnections(req, res, next)
 );
 
-// Message history
+// Message unread counts & history (keep unread-count before :userId)
+router.get('/messages/unread-count', authenticate, (req, res, next) =>
+  socialController.getUnreadCounts(req, res, next)
+);
+
+router.patch(
+  '/messages/:userId/read',
+  authenticate,
+  validateParams(messagesParamsSchema),
+  (req, res, next) => socialController.markConversationRead(req, res, next)
+);
+
 router.get(
   '/messages/:userId',
   authenticate,
@@ -63,6 +80,7 @@ router.get(
 router.post(
   '/reports',
   authenticate,
+  reportLimiter,
   validateBody(createReportSchema),
   (req, res, next) => socialController.createReport(req, res, next)
 );

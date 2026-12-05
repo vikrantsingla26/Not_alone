@@ -5,6 +5,7 @@ import { Connection, pairKeyOf, ConnectionStatus } from './connection.model.js';
 import { Message } from './message.model.js';
 import { Report } from './report.model.js';
 import { createAuditLog } from '../audit/audit.model.js';
+import { notificationService } from '../notifications/notification.service.js';
 import { AppError } from '../../middleware/errorHandler.js';
 import { Zone } from '../../constants/zones.js';
 
@@ -31,6 +32,7 @@ export interface ConnectionListItemDTO {
   id: string;
   status: ConnectionStatus;
   direction: 'incoming' | 'outgoing';
+  unreadCount: number;
   user: {
     id: string;
     name: string;
@@ -213,6 +215,20 @@ export class SocialService {
       });
     }
 
+    await notificationService.notifyUser({
+      recipientId: toUserId,
+      type: 'connection_request',
+      title: 'New connection request',
+      body: `${requester.name} wants to connect with you.`,
+      link: '/messages',
+      meta: {
+        fromUserId: requesterIdStr,
+        connectionId: connection._id.toString(),
+      },
+      io,
+      preferenceKey: 'connectionRequests',
+    });
+
     return {
       id: connection._id.toString(),
       requester: connection.requester.toString(),
@@ -271,6 +287,23 @@ export class SocialService {
       });
     }
 
+    if (action === 'accept') {
+      const accepter = await User.findById(actorId).select('name').lean();
+      await notificationService.notifyUser({
+        recipientId: connection.requester.toString(),
+        type: 'connection_accepted',
+        title: 'Connection accepted',
+        body: `${accepter?.name || 'A TIET peer'} accepted your connection request.`,
+        link: `/messages?user=${actorId}`,
+        meta: {
+          fromUserId: actorId,
+          connectionId: connection._id.toString(),
+        },
+        io,
+        preferenceKey: 'connectionRequests',
+      });
+    }
+
     return {
       id: connection._id.toString(),
       requester: connection.requester.toString(),
@@ -280,25 +313,89 @@ export class SocialService {
     };
   }
 
+  public async getUnreadMessageSummary(myId: string): Promise<{
+    unreadCount: number;
+    byPeer: Record<string, number>;
+  }> {
+    const myObjectId = new Types.ObjectId(myId);
+    const accepted = await Connection.find({
+      status: 'accepted',
+      $or: [{ requester: myObjectId }, { recipient: myObjectId }],
+    })
+      .select('pairKey')
+      .lean();
+
+    if (accepted.length === 0) {
+      return { unreadCount: 0, byPeer: {} };
+    }
+
+    const pairKeys = accepted.map((c) => c.pairKey);
+    const agg = await Message.aggregate<{ _id: Types.ObjectId; count: number }>([
+      {
+        $match: {
+          pairKey: { $in: pairKeys },
+          sender: { $ne: myObjectId },
+          readAt: null,
+        },
+      },
+      {
+        $group: {
+          _id: '$sender',
+          count: { $sum: 1 },
+        },
+      },
+    ]);
+
+    const byPeer: Record<string, number> = {};
+    let unreadCount = 0;
+    for (const row of agg) {
+      const peerId = row._id.toString();
+      byPeer[peerId] = row.count;
+      unreadCount += row.count;
+    }
+
+    return { unreadCount, byPeer };
+  }
+
+  public async markConversationRead(
+    myId: string,
+    otherUserId: string
+  ): Promise<{ markedCount: number }> {
+    const pairKey = pairKeyOf(myId, otherUserId);
+    const res = await Message.updateMany(
+      {
+        pairKey,
+        sender: new Types.ObjectId(otherUserId),
+        readAt: null,
+      },
+      { $set: { readAt: new Date() } }
+    );
+    await notificationService.markMessageNotificationsRead(myId, otherUserId);
+    return { markedCount: res.modifiedCount };
+  }
+
   public async listMyConnections(myId: string): Promise<ConnectionListItemDTO[]> {
     const myObjectId = new Types.ObjectId(myId);
 
-    const connections = await Connection.find({
-      $or: [
-        { requester: myObjectId, status: 'accepted' },
-        { recipient: myObjectId, status: { $in: ['accepted', 'pending'] } },
-      ],
-    })
-      .sort({ updatedAt: -1 })
-      .populate(
-        'requester',
-        'name department year profileImage location.zone bio deletedAt isSuspended'
-      )
-      .populate(
-        'recipient',
-        'name department year profileImage location.zone bio deletedAt isSuspended'
-      )
-      .lean();
+    const [connections, unreadSummary] = await Promise.all([
+      Connection.find({
+        $or: [
+          { requester: myObjectId, status: 'accepted' },
+          { recipient: myObjectId, status: { $in: ['accepted', 'pending'] } },
+        ],
+      })
+        .sort({ updatedAt: -1 })
+        .populate(
+          'requester',
+          'name department year profileImage location.zone bio deletedAt isSuspended'
+        )
+        .populate(
+          'recipient',
+          'name department year profileImage location.zone bio deletedAt isSuspended'
+        )
+        .lean(),
+      this.getUnreadMessageSummary(myId),
+    ]);
 
     const results: ConnectionListItemDTO[] = [];
 
@@ -323,12 +420,15 @@ export class SocialService {
 
       if (other.deletedAt || other.isSuspended) continue;
 
+      const otherId = other._id.toString();
       results.push({
         id: conn._id.toString(),
         status: conn.status,
         direction: isIncoming ? 'incoming' : 'outgoing',
+        unreadCount:
+          conn.status === 'accepted' ? unreadSummary.byPeer[otherId] || 0 : 0,
         user: {
-          id: other._id.toString(),
+          id: otherId,
           name: other.name,
           department: other.department || '',
           year: other.year || '',
@@ -369,6 +469,10 @@ export class SocialService {
       .lean();
     if (!otherUser || otherUser.deletedAt || otherUser.isSuspended) {
       throw new AppError('User is unavailable', 403, 'USER_UNAVAILABLE');
+    }
+
+    if (!before) {
+      await this.markConversationRead(myId, otherUserId);
     }
 
     const filter: { pairKey: string; createdAt?: { $lt: Date } } = { pairKey };

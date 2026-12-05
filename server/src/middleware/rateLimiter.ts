@@ -29,3 +29,30 @@ export const authLimiter = rateLimit({
   legacyHeaders: false,
   handler: standardLimiterHandler,
 });
+
+// File upload limiter: 15 uploads per 15 mins per IP
+export const uploadLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: env.NODE_ENV === 'test' ? 1000 : 15,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: standardLimiterHandler,
+});
+
+// Safety report submission limiter: 10 reports per 15 mins per IP
+export const reportLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: env.NODE_ENV === 'test' ? 1000 : 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: standardLimiterHandler,
+});
+
+// Social connection mutation limiter: 60 actions per 5 mins per IP
+export const socialWriteLimiter = rateLimit({
+  windowMs: 5 * 60 * 1000,
+  max: env.NODE_ENV === 'test' ? 1000 : 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: standardLimiterHandler,
+});

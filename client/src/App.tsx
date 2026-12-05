@@ -1,12 +1,16 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { BrowserRouter } from 'react-router-dom';
+import { BrowserRouter, useNavigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { AppRoutes } from './routes/AppRoutes.js';
 import { useAuthStore, UserProfile } from './store/authStore.js';
 import { useThemeStore } from './store/themeStore.js';
+import {
+  NotificationItem,
+  useNotificationStore,
+} from './store/notificationStore.js';
 import { api } from './lib/api.js';
 import { socket } from './lib/socket.js';
-import { ToastContainer, ToastType } from './components/ui/Toast.js';
+import { ToastContainer, ToastItem } from './components/ui/Toast.js';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -18,11 +22,17 @@ const queryClient = new QueryClient({
 });
 
 const AuthInitializer: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { setUser, setLoading } = useAuthStore();
+  const navigate = useNavigate();
+  const { user, setUser, setLoading } = useAuthStore();
   const { isDark } = useThemeStore();
-  const [toasts, setToasts] = useState<
-    Array<{ id: string; type: ToastType; message: string }>
-  >([]);
+  const {
+    fetchNotifications,
+    fetchUnreadMessages,
+    pushLiveNotification,
+    incrementUnreadMessage,
+    markPeerMessagesRead,
+  } = useNotificationStore();
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -58,22 +68,84 @@ const AuthInitializer: React.FC<{ children: React.ReactNode }> = ({ children }) 
     }
   }, [data, isLoading, isError, setUser, setLoading]);
 
-  // Listen for live admin announcements and show toast notifications
+  // Hydrate live notifications and unread message counts after login
   useEffect(() => {
-    const handleAnnouncement = (ann: { title: string; body: string }) => {
-      const id = `ann-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    if (user?._id) {
+      fetchNotifications();
+      fetchUnreadMessages();
+    }
+  }, [user?._id, fetchNotifications, fetchUnreadMessages]);
+
+  // Global Socket.IO listeners for real-time notifications, messages, and announcements
+  useEffect(() => {
+    const handleNotification = (notif: NotificationItem) => {
+      pushLiveNotification(notif);
+
+      const { activeChatPeerId } = useNotificationStore.getState();
+      const onMessagesRoute = window.location.pathname.startsWith('/messages');
+      const isActiveThreadMessage =
+        notif.type === 'new_message' &&
+        onMessagesRoute &&
+        Boolean(notif.meta?.fromUserId && activeChatPeerId === notif.meta.fromUserId);
+
+      if (isActiveThreadMessage) {
+        return;
+      }
+
+      const id = `notif-${notif.id}-${Date.now()}`;
+      const safeLink =
+        notif.link && notif.link.startsWith('/') && !notif.link.startsWith('//')
+          ? notif.link
+          : undefined;
+
       setToasts((prev) => [
         ...prev,
-        { id, type: 'info', message: `${ann.title}: ${ann.body}` },
+        {
+          id,
+          type: 'info',
+          title: notif.title,
+          message: notif.body,
+          actionLabel: safeLink
+            ? notif.type === 'new_message'
+              ? 'Open Chat'
+              : 'View'
+            : undefined,
+          onAction: safeLink ? () => navigate(safeLink) : undefined,
+        },
       ]);
+    };
+
+    const handleLiveMessage = (msg: { sender: string; to: string }) => {
+      if (!user?._id || msg.sender === user._id) return;
+
+      const { activeChatPeerId } = useNotificationStore.getState();
+      const onMessagesRoute = window.location.pathname.startsWith('/messages');
+      if (onMessagesRoute && activeChatPeerId === msg.sender) {
+        markPeerMessagesRead(msg.sender);
+      } else {
+        incrementUnreadMessage(msg.sender);
+      }
+    };
+
+    const handleAnnouncement = () => {
       queryClient.invalidateQueries({ queryKey: ['announcements'] });
     };
 
+    socket.on('notification:new', handleNotification);
+    socket.on('message:new', handleLiveMessage);
     socket.on('announcement:new', handleAnnouncement);
     return () => {
+      socket.off('notification:new', handleNotification);
+      socket.off('message:new', handleLiveMessage);
       socket.off('announcement:new', handleAnnouncement);
     };
-  }, []);
+  }, [
+    user?._id,
+    navigate,
+    pushLiveNotification,
+    incrementUnreadMessage,
+    markPeerMessagesRead,
+  ]);
 
   return (
     <>

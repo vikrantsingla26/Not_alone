@@ -4,8 +4,11 @@ import { communityService } from './community.service.js';
 import { sendSuccess, sendError } from '../../utils/response.js';
 import { verifyAccessToken } from '../../utils/tokens.js';
 import { COOKIE_ACCESS_NAME } from '../../utils/cookies.js';
+import { User } from '../users/user.model.js';
 
-const getOptionalViewerId = (req: AuthenticatedRequest): string | undefined => {
+const getOptionalViewerId = async (
+  req: AuthenticatedRequest
+): Promise<string | undefined> => {
   if (req.user?._id) {
     return req.user._id.toString();
   }
@@ -16,7 +19,14 @@ const getOptionalViewerId = (req: AuthenticatedRequest): string | undefined => {
   if (!token) return undefined;
   try {
     const payload = verifyAccessToken(token);
-    return payload?.userId;
+    if (!payload?.userId) return undefined;
+    const user = await User.findById(payload.userId)
+      .select('_id isSuspended deletedAt')
+      .lean();
+    if (!user || user.deletedAt || user.isSuspended) {
+      return undefined;
+    }
+    return user._id.toString();
   } catch {
     return undefined;
   }
@@ -29,7 +39,7 @@ export class CommunityController {
     next: NextFunction
   ): Promise<void> {
     try {
-      const viewerId = getOptionalViewerId(req);
+      const viewerId = await getOptionalViewerId(req);
       const communities = await communityService.listCommunities(
         req.query as { domain?: string; search?: string },
         viewerId

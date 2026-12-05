@@ -14,6 +14,7 @@ import {
 import { api, ApiError } from '../../lib/api.js';
 import { socket } from '../../lib/socket.js';
 import { useAuthStore } from '../../store/authStore.js';
+import { useNotificationStore } from '../../store/notificationStore.js';
 import { Card } from '../../components/ui/Card.js';
 import { Button } from '../../components/ui/Button.js';
 import { Badge } from '../../components/ui/Badge.js';
@@ -39,6 +40,7 @@ interface ConnectionItem {
   id: string;
   status: 'pending' | 'accepted' | 'declined' | 'blocked';
   direction: 'incoming' | 'outgoing';
+  unreadCount?: number;
   user: ConnectionPeer;
   createdAt: string;
   updatedAt: string;
@@ -60,6 +62,13 @@ interface MessageSendAck {
 
 export const MessagesPage: React.FC = () => {
   const { user } = useAuthStore();
+  const {
+    unreadMessages,
+    unreadByPeer,
+    setActiveChatPeerId,
+    clearPeerUnreadLocal,
+    fetchUnreadMessages,
+  } = useNotificationStore();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedUserId = searchParams.get('user');
 
@@ -148,11 +157,13 @@ export const MessagesPage: React.FC = () => {
   const fetchMessages = useCallback(async (peerId: string) => {
     setLoadingMessages(true);
     setMessagesError(null);
+    clearPeerUnreadLocal(peerId);
     try {
       const res = await api.get<ChatMessage[]>(`/messages/${peerId}`);
       const list = res.data || [];
       setMessages(list);
       setHasMoreMessages(list.length === 50);
+      fetchUnreadMessages();
     } catch (err) {
       const msg =
         err instanceof ApiError ? err.message : 'Failed to load message history.';
@@ -161,7 +172,12 @@ export const MessagesPage: React.FC = () => {
     } finally {
       setLoadingMessages(false);
     }
-  }, []);
+  }, [clearPeerUnreadLocal, fetchUnreadMessages]);
+
+  useEffect(() => {
+    setActiveChatPeerId(activePeerId);
+    return () => setActiveChatPeerId(null);
+  }, [activePeerId, setActiveChatPeerId]);
 
   useEffect(() => {
     if (activePeerId && activeConnection) {
@@ -342,7 +358,14 @@ export const MessagesPage: React.FC = () => {
           <Card padding="md" className="space-y-6 h-full">
             <div className="flex items-center justify-between border-b border-stone-border pb-4">
               <div>
-                <h1 className="text-2xl font-serif text-stone-text">Messages</h1>
+                <div className="flex items-center gap-2">
+                  <h1 className="text-2xl font-serif text-stone-text">Messages</h1>
+                  {unreadMessages > 0 && (
+                    <Badge variant="terracotta" size="sm">
+                      {unreadMessages} unread
+                    </Badge>
+                  )}
+                </div>
                 <p className="text-xs text-stone-muted">
                   Real connections &amp; requests
                 </p>
@@ -468,6 +491,8 @@ export const MessagesPage: React.FC = () => {
                     <div className="space-y-1.5">
                       {acceptedChats.map((chat) => {
                         const isActive = chat.user.id === activePeerId;
+                        const threadUnread =
+                          unreadByPeer[chat.user.id] ?? chat.unreadCount ?? 0;
                         return (
                           <button
                             key={chat.id}
@@ -485,9 +510,16 @@ export const MessagesPage: React.FC = () => {
                               size="md"
                             />
                             <div className="min-w-0 flex-1">
-                              <p className="text-sm font-bold truncate">
-                                {chat.user.name}
-                              </p>
+                              <div className="flex items-center justify-between gap-2">
+                                <p className="text-sm font-bold truncate">
+                                  {chat.user.name}
+                                </p>
+                                {!isActive && threadUnread > 0 && (
+                                  <span className="px-1.5 py-0.5 min-w-[18px] text-center rounded-full bg-terracotta text-white text-[10px] font-bold leading-none shrink-0">
+                                    {threadUnread > 99 ? '99+' : threadUnread}
+                                  </span>
+                                )}
+                              </div>
                               <p
                                 className={`text-[11px] truncate ${
                                   isActive ? 'text-sage-light' : 'text-stone-muted'

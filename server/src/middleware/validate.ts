@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
-import { AnyZodObject, ZodEffects } from 'zod';
+import { ZodType } from 'zod';
 
-type SchemaType = AnyZodObject | ZodEffects<AnyZodObject>;
+type SchemaType = ZodType;
 
 export const validateBody = (schema: SchemaType) => {
   return async (req: Request, _res: Response, next: NextFunction): Promise<void> => {

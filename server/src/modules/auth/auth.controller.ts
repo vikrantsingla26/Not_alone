@@ -1,5 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
+import { Server as SocketIOServer } from 'socket.io';
 import { authService } from './auth.service.js';
+import { googleCallbackQuerySchema } from './auth.validation.js';
 import {
   setAuthStateCookie,
   clearAuthStateCookie,
@@ -15,9 +17,8 @@ import { AppError } from '../../middleware/errorHandler.js';
 import { GoogleAuthStateCookie } from './auth.types.js';
 
 export class AuthController {
-  public initiateGoogleAuth(req: Request, res: Response): void {
+  public initiateGoogleAuth(_req: Request, res: Response): void {
     const { url, stateCookie } = authService.generateGoogleAuthUrl();
-    console.log('[DEBUG AUTH] initiateGoogleAuth host:', req.headers.host, 'state:', stateCookie.state);
     setAuthStateCookie(res, stateCookie.state, stateCookie.nonce);
     res.redirect(url);
   }
@@ -27,18 +28,16 @@ export class AuthController {
     res: Response,
     _next: NextFunction
   ): Promise<void> {
-    const { code, state, error } = req.query as {
-      code?: string;
-      state?: string;
-      error?: string;
-    };
+    const parsedQuery = googleCallbackQuerySchema.safeParse(req.query);
+    if (!parsedQuery.success) {
+      clearAuthStateCookie(res);
+      res.redirect(`${env.FRONTEND_URL}/login?error=cancelled`);
+      return;
+    }
 
-    console.log('[DEBUG AUTH] Callback received query:', req.query);
-    console.log('[DEBUG AUTH] Callback signedCookies:', req.signedCookies);
-    console.log('[DEBUG AUTH] Callback raw cookies:', req.cookies);
+    const { code, state, error } = parsedQuery.data;
 
     if (error) {
-      console.warn('[DEBUG AUTH] Google returned error:', error);
       clearAuthStateCookie(res);
       res.redirect(`${env.FRONTEND_URL}/login?error=cancelled`);
       return;
@@ -87,11 +86,9 @@ export class AuthController {
 
   public async refresh(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const refreshToken =
-        req.cookies?.[COOKIE_REFRESH_NAME] ||
-        (req.headers['x-refresh-token'] as string | undefined);
+      const refreshToken = req.cookies?.[COOKIE_REFRESH_NAME];
 
-      if (!refreshToken) {
+      if (!refreshToken || typeof refreshToken !== 'string') {
         clearAuthCookies(res);
         sendError(res, 'UNAUTHORIZED', 'Missing refresh token', 401);
         return;
@@ -131,6 +128,10 @@ export class AuthController {
         return;
       }
       await authService.logoutAll(req.user._id.toString());
+      const io = req.app.get('io') as SocketIOServer | undefined;
+      if (io) {
+        io.in(`user:${req.user._id.toString()}`).disconnectSockets(true);
+      }
       clearAuthCookies(res);
       sendSuccess(res, null, 'All sessions logged out successfully');
     } catch (error) {

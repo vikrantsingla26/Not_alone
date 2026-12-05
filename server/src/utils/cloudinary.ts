@@ -24,7 +24,10 @@ export const uploadImageBuffer = async (
   mimeType = 'image/jpeg'
 ): Promise<UploadResult> => {
   if (!isConfigured) {
-    // In local development or test without Cloudinary keys, generate a safe base64 data URI
+    if (env.NODE_ENV === 'production') {
+      throw new Error('Cloudinary storage is required in production');
+    }
+    // In local development or test without Cloudinary keys, generate a base64 data URI
     const base64 = buffer.toString('base64');
     const dataUri = `data:${mimeType};base64,${base64}`;
     const mockId = `mock_${Date.now()}`;
@@ -39,6 +42,7 @@ export const uploadImageBuffer = async (
       {
         folder,
         resource_type: 'image',
+        allowed_formats: ['jpg', 'jpeg', 'png', 'webp'],
         transformation: [
           { width: 500, height: 500, crop: 'fill', gravity: 'face' },
           { quality: 'auto', fetch_format: 'auto' },

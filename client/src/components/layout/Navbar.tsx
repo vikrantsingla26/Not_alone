@@ -2,12 +2,15 @@ import React, { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { LogOut, Shield, User as UserIcon, Menu, X, Compass, Calendar, Users, HeartHandshake, MapPin, MessageSquare } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore.js';
+import { useNotificationStore } from '../../store/notificationStore.js';
 import { Avatar } from '../ui/Avatar.js';
 import { Button } from '../ui/Button.js';
 import { api } from '../../lib/api.js';
+import { NotificationBell } from './NotificationBell.js';
 
 export const Navbar: React.FC = () => {
   const { user, logout } = useAuthStore();
+  const { unreadMessages } = useNotificationStore();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const navigate = useNavigate();
@@ -44,7 +47,7 @@ export const Navbar: React.FC = () => {
         </Link>
 
         {/* Desktop Nav Links */}
-        <nav className="hidden md:flex items-center gap-8 text-sm font-medium text-stone-muted">
+        <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-stone-muted">
           <NavLink
             to="/discover"
             className={({ isActive }) =>
@@ -61,6 +64,24 @@ export const Navbar: React.FC = () => {
           >
             Nearby
           </NavLink>
+          {user && (
+            <NavLink
+              to="/messages"
+              className={({ isActive }) =>
+                `inline-flex items-center gap-1.5 hover:text-forest transition-colors ${
+                  isActive ? 'text-forest font-semibold' : ''
+                }`
+              }
+            >
+              <MessageSquare className="w-4 h-4" />
+              <span>Messages</span>
+              {unreadMessages > 0 && (
+                <span className="px-1.5 py-0.5 min-w-[18px] text-center rounded-full bg-terracotta text-white text-[10px] font-bold leading-none">
+                  {unreadMessages > 99 ? '99+' : unreadMessages}
+                </span>
+              )}
+            </NavLink>
+          )}
           <NavLink
             to="/events"
             className={({ isActive }) =>
@@ -101,9 +122,11 @@ export const Navbar: React.FC = () => {
         </nav>
 
         {/* Right side controls */}
-        <div className="hidden md:flex items-center gap-4">
+        <div className="hidden md:flex items-center gap-3">
           {user ? (
-            <div className="relative">
+            <>
+              <NotificationBell />
+              <div className="relative">
               <button
                 onClick={() => setDropdownOpen(!dropdownOpen)}
                 className="flex items-center gap-2.5 p-1 rounded-full hover:ring-2 hover:ring-forest/30 transition-all"
@@ -150,10 +173,17 @@ export const Navbar: React.FC = () => {
                   <Link
                     to="/messages"
                     onClick={() => setDropdownOpen(false)}
-                    className="flex items-center gap-2.5 px-4 py-2.5 text-xs font-medium text-stone-text hover:bg-cream transition-colors"
+                    className="flex items-center justify-between px-4 py-2.5 text-xs font-medium text-stone-text hover:bg-cream transition-colors"
                   >
-                    <MessageSquare className="w-4 h-4 text-stone-muted" />
-                    Messages
+                    <span className="flex items-center gap-2.5">
+                      <MessageSquare className="w-4 h-4 text-stone-muted" />
+                      Messages
+                    </span>
+                    {unreadMessages > 0 && (
+                      <span className="px-1.5 py-0.5 rounded-full bg-terracotta text-white text-[10px] font-bold leading-none">
+                        {unreadMessages > 99 ? '99+' : unreadMessages}
+                      </span>
+                    )}
                   </Link>
 
                   <Link
@@ -194,7 +224,8 @@ export const Navbar: React.FC = () => {
                   </button>
                 </div>
               )}
-            </div>
+              </div>
+            </>
           ) : (
             <div className="flex items-center gap-3">
               <Link to="/login">
@@ -212,7 +243,8 @@ export const Navbar: React.FC = () => {
         </div>
 
         {/* Mobile menu button */}
-        <div className="md:hidden flex items-center gap-2">
+        <div className="md:hidden flex items-center gap-1.5">
+          {user && <NotificationBell />}
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             aria-label="Toggle navigation"
@@ -247,10 +279,17 @@ export const Navbar: React.FC = () => {
               <Link
                 to="/messages"
                 onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center gap-3 py-2 px-3 rounded-xl hover:bg-cream"
+                className="flex items-center justify-between py-2 px-3 rounded-xl hover:bg-cream"
               >
-                <MessageSquare className="w-4 h-4 text-forest" />
-                Messages
+                <span className="flex items-center gap-3">
+                  <MessageSquare className="w-4 h-4 text-forest" />
+                  Messages
+                </span>
+                {unreadMessages > 0 && (
+                  <span className="px-2 py-0.5 rounded-full bg-terracotta text-white text-[10px] font-bold leading-none">
+                    {unreadMessages > 99 ? '99+' : unreadMessages}
+                  </span>
+                )}
               </Link>
             )}
             <Link

@@ -137,6 +137,45 @@ export class SocialController {
     }
   }
 
+  public async getUnreadCounts(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      if (!req.user) {
+        sendError(res, 'UNAUTHORIZED', 'Authentication required', 401);
+        return;
+      }
+      const summary = await socialService.getUnreadMessageSummary(
+        req.user._id.toString()
+      );
+      sendSuccess(res, summary);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  public async markConversationRead(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      if (!req.user) {
+        sendError(res, 'UNAUTHORIZED', 'Authentication required', 401);
+        return;
+      }
+      const result = await socialService.markConversationRead(
+        req.user._id.toString(),
+        req.params.userId as string
+      );
+      sendSuccess(res, result, 'Messages marked as read');
+    } catch (error) {
+      next(error);
+    }
+  }
+
   public async createReport(
     req: AuthenticatedRequest,
     res: Response,

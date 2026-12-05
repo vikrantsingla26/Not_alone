@@ -3,7 +3,9 @@ import mongoose, { Schema, Document, Types } from 'mongoose';
 export interface IMessage {
   pairKey: string;
   sender: Types.ObjectId;
+  recipient?: Types.ObjectId | null;
   body: string;
+  readAt?: Date | null;
   createdAt: Date;
 }
 
@@ -21,11 +23,21 @@ const MessageSchema = new Schema<IMessageDocument>(
       ref: 'User',
       required: true,
     },
+    recipient: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+      index: true,
+    },
     body: {
       type: String,
       required: true,
       maxlength: 1000,
       trim: true,
+    },
+    readAt: {
+      type: Date,
+      default: null,
     },
   },
   {
@@ -34,5 +46,6 @@ const MessageSchema = new Schema<IMessageDocument>(
 );
 
 MessageSchema.index({ pairKey: 1, createdAt: -1 });
+MessageSchema.index({ recipient: 1, readAt: 1, createdAt: -1 });
 
 export const Message = mongoose.model<IMessageDocument>('Message', MessageSchema);

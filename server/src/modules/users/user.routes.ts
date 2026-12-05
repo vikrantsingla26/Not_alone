@@ -1,7 +1,10 @@
+import path from 'path';
 import { Router } from 'express';
 import multer from 'multer';
 import { userController } from './user.controller.js';
 import { authenticate } from '../../middleware/authenticate.js';
+import { AppError } from '../../middleware/errorHandler.js';
+import { uploadLimiter } from '../../middleware/rateLimiter.js';
 import { validateBody, validateParams } from '../../middleware/validate.js';
 import {
   updateProfileSchema,
@@ -17,10 +20,12 @@ const upload = multer({
   },
   fileFilter: (_req, file, cb) => {
     const allowedMimes = ['image/jpeg', 'image/png', 'image/webp'];
-    if (allowedMimes.includes(file.mimetype)) {
+    const allowedExts = ['.jpg', '.jpeg', '.png', '.webp'];
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    if (allowedMimes.includes(file.mimetype) && allowedExts.includes(ext)) {
       cb(null, true);
     } else {
-      cb(new Error('Only JPEG, PNG, and WebP images are allowed'));
+      cb(new AppError('Only JPEG, PNG, and WebP images are allowed', 400, 'INVALID_IMAGE_FORMAT'));
     }
   },
 });
@@ -35,7 +40,7 @@ router.patch('/me', authenticate, validateBody(updateProfileSchema), (req, res, 
 router.post('/me/onboarding', authenticate, validateBody(onboardingSchema), (req, res, next) =>
   userController.completeOnboarding(req, res, next)
 );
-router.post('/me/avatar', authenticate, upload.single('avatar'), (req, res, next) =>
+router.post('/me/avatar', authenticate, uploadLimiter, upload.single('avatar'), (req, res, next) =>
   userController.uploadAvatar(req, res, next)
 );
 router.patch('/privacy', authenticate, validateBody(updatePrivacySchema), (req, res, next) =>
@@ -43,8 +48,8 @@ router.patch('/privacy', authenticate, validateBody(updatePrivacySchema), (req, 
 );
 router.delete('/me', authenticate, (req, res, next) => userController.deleteMe(req, res, next));
 
-// Public user profile endpoint
-router.get('/:id', validateParams(getUserParamsSchema), (req, res, next) =>
+// Authenticated student profile lookup (prevents unauthenticated scraping & enforces blocks)
+router.get('/:id', authenticate, validateParams(getUserParamsSchema), (req, res, next) =>
   userController.getUserById(req, res, next)
 );
 

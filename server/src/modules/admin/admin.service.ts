@@ -7,6 +7,7 @@ import { Report, ReportStatus } from '../social/report.model.js';
 import { Message } from '../social/message.model.js';
 import { Announcement, AnnouncementTarget } from '../announcements/announcement.model.js';
 import { AuditLog, createAuditLog } from '../audit/audit.model.js';
+import { notificationService } from '../notifications/notification.service.js';
 import { AppError } from '../../middleware/errorHandler.js';
 import { ZONES, Zone } from '../../constants/zones.js';
 
@@ -510,15 +511,20 @@ export class AdminService {
       createdAt: announcement.createdAt.toISOString(),
     };
 
+    const targetFilter: Record<string, unknown> = {
+      deletedAt: null,
+      isSuspended: false,
+    };
+    if (data.target !== 'all') {
+      targetFilter['location.zone'] = data.target;
+    }
+
+    const targetedUsers = await User.find(targetFilter).select('_id').lean();
+    const targetIds = targetedUsers.map((u) => u._id.toString());
+
     if (io) {
       if (data.target === 'all') {
-        const activeUsers = await User.find({
-          deletedAt: null,
-          isSuspended: false,
-        })
-          .select('_id')
-          .lean();
-        const rooms = activeUsers.map((u) => `user:${u._id.toString()}`);
+        const rooms = targetIds.map((id) => `user:${id}`);
         if (rooms.length > 0) {
           io.to(rooms).emit('announcement:new', payload);
         }
@@ -526,6 +532,16 @@ export class AdminService {
         io.to(`zone:${data.target}`).emit('announcement:new', payload);
       }
     }
+
+    await notificationService.notifyUsersBatch({
+      recipientIds: targetIds,
+      type: 'announcement',
+      title: announcement.title,
+      body: announcement.body.slice(0, 280),
+      link: '/dashboard',
+      meta: { announcementId: announcement._id.toString() },
+      io,
+    });
 
     await createAuditLog({
       action: 'ADMIN_ANNOUNCEMENT_CREATED',

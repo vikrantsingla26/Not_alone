@@ -9,15 +9,18 @@ export const csrfProtection = (req: Request, res: Response, next: NextFunction):
     return next();
   }
 
-  // Exempt specific endpoints if needed (e.g. webhooks), but all our app mutations require the header
+  // Strictly require our custom non-simple header on all state-changing requests
   const headerValue = req.headers['x-requested-with'];
+  const normalized = typeof headerValue === 'string' ? headerValue.trim().toLowerCase() : '';
 
-  if (!headerValue || (typeof headerValue === 'string' && headerValue.toLowerCase() !== 'xmlhttprequest' && headerValue.toLowerCase() !== 'notalone')) {
-    // We allow 'XMLHttpRequest' or 'NotAlone' or any non-empty string custom header
-    if (!headerValue) {
-      sendError(res, 'CSRF_VALIDATION_FAILED', 'Missing required X-Requested-With header', 403);
-      return;
-    }
+  if (normalized !== 'xmlhttprequest' && normalized !== 'notalone') {
+    sendError(
+      res,
+      'CSRF_VALIDATION_FAILED',
+      'Missing or invalid X-Requested-With header',
+      403
+    );
+    return;
   }
 
   next();

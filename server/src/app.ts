@@ -13,6 +13,7 @@ import { socialRoutes } from './modules/social/social.routes.js';
 import { eventRoutes } from './modules/events/event.routes.js';
 import { announcementRoutes } from './modules/announcements/announcement.routes.js';
 import { communityRoutes } from './modules/communities/community.routes.js';
+import { notificationRoutes } from './modules/notifications/notification.routes.js';
 import { adminRoutes } from './modules/admin/admin.routes.js';
 
 export const createApp = (): Express => {
@@ -22,9 +23,32 @@ export const createApp = (): Express => {
   app.set('trust proxy', 1);
 
   // Security Headers
+  const isProd = env.NODE_ENV === 'production';
+  const wsOrigin = env.FRONTEND_URL.replace(/^http/, 'ws');
+
   app.use(
     helmet({
-      contentSecurityPolicy: env.NODE_ENV === 'production' ? undefined : false,
+      frameguard: { action: 'deny' },
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+      hsts: isProd
+        ? { maxAge: 31536000, includeSubDomains: true, preload: true }
+        : false,
+      contentSecurityPolicy: isProd
+        ? {
+            directives: {
+              defaultSrc: ["'self'"],
+              scriptSrc: ["'self'"],
+              styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+              fontSrc: ["'self'", 'https://fonts.gstatic.com'],
+              imgSrc: ["'self'", 'data:', 'https:'],
+              connectSrc: ["'self'", env.FRONTEND_URL, wsOrigin],
+              objectSrc: ["'none'"],
+              frameAncestors: ["'none'"],
+              baseUri: ["'self'"],
+              formAction: ["'self'", 'https://accounts.google.com'],
+            },
+          }
+        : false,
       crossOriginEmbedderPolicy: false,
     })
   );
@@ -35,8 +59,7 @@ export const createApp = (): Express => {
       origin: env.FRONTEND_URL,
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'x-refresh-token'],
-      exposedHeaders: ['set-cookie'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
     })
   );
 
@@ -66,6 +89,7 @@ export const createApp = (): Express => {
   app.use('/api/v1/events', eventRoutes);
   app.use('/api/v1/announcements', announcementRoutes);
   app.use('/api/v1/communities', communityRoutes);
+  app.use('/api/v1/notifications', notificationRoutes);
   app.use('/api/v1/admin', adminRoutes);
 
   // 404 Handler for unhandled routes

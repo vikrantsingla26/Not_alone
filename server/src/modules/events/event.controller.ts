@@ -1,13 +1,15 @@
 import { Response, NextFunction } from 'express';
+import { Server as SocketIOServer } from 'socket.io';
 import { AuthenticatedRequest } from '../../types/index.js';
 import { eventService } from './event.service.js';
 import { sendSuccess, sendError } from '../../utils/response.js';
 import { verifyAccessToken } from '../../utils/tokens.js';
 import { COOKIE_ACCESS_NAME } from '../../utils/cookies.js';
+import { User } from '../users/user.model.js';
 
-const getOptionalViewer = (
+const getOptionalViewer = async (
   req: AuthenticatedRequest
-): { id: string; role: string } | undefined => {
+): Promise<{ id: string; role: string } | undefined> => {
   if (req.user) {
     return { id: req.user._id.toString(), role: req.user.role };
   }
@@ -18,13 +20,17 @@ const getOptionalViewer = (
   if (!token) return undefined;
   try {
     const payload = verifyAccessToken(token);
-    if (payload?.userId) {
-      return { id: payload.userId, role: payload.role };
+    if (!payload?.userId) return undefined;
+    const user = await User.findById(payload.userId)
+      .select('_id role isSuspended deletedAt')
+      .lean();
+    if (!user || user.deletedAt || user.isSuspended) {
+      return undefined;
     }
+    return { id: user._id.toString(), role: user.role };
   } catch {
     return undefined;
   }
-  return undefined;
 };
 
 export class EventController {
@@ -34,7 +40,7 @@ export class EventController {
     next: NextFunction
   ): Promise<void> {
     try {
-      const viewer = getOptionalViewer(req);
+      const viewer = await getOptionalViewer(req);
       const events = await eventService.listEvents(
         req.query as Record<string, any>,
         viewer
@@ -51,7 +57,7 @@ export class EventController {
     next: NextFunction
   ): Promise<void> {
     try {
-      const viewer = getOptionalViewer(req);
+      const viewer = await getOptionalViewer(req);
       const event = await eventService.getEventById(
         req.params.id as string,
         viewer
@@ -93,11 +99,13 @@ export class EventController {
         sendError(res, 'UNAUTHORIZED', 'Authentication required', 401);
         return;
       }
+      const io = req.app.get('io') as SocketIOServer | undefined;
       const updated = await eventService.updateEvent(
         req.params.id as string,
         { id: req.user._id.toString(), role: req.user.role },
         req.body,
-        req.ip
+        req.ip,
+        io
       );
       sendSuccess(res, updated, 'Event updated successfully');
     } catch (error) {

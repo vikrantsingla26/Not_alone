@@ -1,4 +1,5 @@
 import { Response, NextFunction } from 'express';
+import { Server as SocketIOServer } from 'socket.io';
 import { AuthenticatedRequest } from '../../types/index.js';
 import { userService } from './user.service.js';
 import { sendSuccess, sendError } from '../../utils/response.js';
@@ -102,6 +103,10 @@ export class UserController {
         return;
       }
       await userService.deleteAccount(req.user._id.toString(), req.ip);
+      const io = req.app.get('io') as SocketIOServer | undefined;
+      if (io) {
+        io.in(`user:${req.user._id.toString()}`).disconnectSockets(true);
+      }
       clearAuthCookies(res);
       sendSuccess(res, null, 'Account deleted and personal data anonymized successfully');
     } catch (error) {

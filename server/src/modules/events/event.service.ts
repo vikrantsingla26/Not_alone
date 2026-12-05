@@ -1,6 +1,8 @@
 import { Types } from 'mongoose';
+import { Server as SocketIOServer } from 'socket.io';
 import { Event } from './event.model.js';
 import { createAuditLog } from '../audit/audit.model.js';
+import { notificationService } from '../notifications/notification.service.js';
 import { AppError } from '../../middleware/errorHandler.js';
 import { EventCategory, VerifiedVenue } from '../../constants/venues.js';
 
@@ -74,12 +76,12 @@ export class EventService {
         CATEGORY_DEFAULT_IMAGES[evt.category as EventCategory] ||
         CATEGORY_DEFAULT_IMAGES['Coffee & Conversations'],
       organizer: {
-        id: organizerId,
-        name: organizer.name || 'Campus Organizer',
-        department: organizer.department || '',
-        year: organizer.year || '',
-        avatarUrl: organizer.profileImage?.url || '',
-        bio: organizer.bio || '',
+        id: viewer ? organizerId : '',
+        name: viewer ? organizer.name || 'Campus Organizer' : 'TIET Organizer',
+        department: viewer ? organizer.department || '' : '',
+        year: viewer ? organizer.year || '' : '',
+        avatarUrl: viewer ? organizer.profileImage?.url || '' : '',
+        bio: viewer ? organizer.bio || '' : '',
         role: organizer.role || 'ambassador',
       },
       isAttending: Boolean(
@@ -196,7 +198,8 @@ export class EventService {
       status?: 'upcoming' | 'cancelled' | 'completed';
       image?: string;
     },
-    ip?: string
+    ip?: string,
+    io?: SocketIOServer
   ): Promise<EventDTO> {
     const event = await Event.findById(eventId);
     if (!event) {
@@ -245,6 +248,33 @@ export class EventService {
         status: event.status,
       },
     });
+
+    if (
+      updates.status === 'cancelled' ||
+      updates.startsAt !== undefined ||
+      updates.venue !== undefined
+    ) {
+      const recipientIds = event.attendees
+        .map((a) => a.toString())
+        .filter((id) => id !== actor.id);
+
+      await notificationService.notifyUsersBatch({
+        recipientIds,
+        type: 'event_update',
+        title:
+          updates.status === 'cancelled'
+            ? `Cancelled: ${event.title}`
+            : `Updated: ${event.title}`,
+        body:
+          updates.status === 'cancelled'
+            ? `This gathering at ${event.venue} has been cancelled.`
+            : `Details updated (${event.venue}). Check the event page for schedule updates.`,
+        link: `/events/${event._id.toString()}`,
+        meta: { eventId: event._id.toString() },
+        io,
+        preferenceKey: 'eventUpdates',
+      });
+    }
 
     return this.getEventById(event._id.toString(), actor);
   }

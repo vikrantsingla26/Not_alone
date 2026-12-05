@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { Zone } from '../constants/zones.js';
 import { connectSocket, disconnectSocket } from '../lib/socket.js';
+import { useNotificationStore } from './notificationStore.js';
 
 export interface UserProfile {
   _id: string;
@@ -46,18 +47,20 @@ export const useAuthStore = create<AuthState>((set) => ({
   user: null,
   isLoading: true,
   error: null,
-  setUser: (user) => {
+      setUser: (user) => {
     set({ user, isLoading: false, error: null });
     if (user) {
       connectSocket();
     } else {
       disconnectSocket();
+      useNotificationStore.getState().reset();
     }
   },
   setLoading: (isLoading) => set({ isLoading }),
   setError: (error) => set({ error, isLoading: false }),
   logout: () => {
     disconnectSocket();
+    useNotificationStore.getState().reset();
     set({ user: null, isLoading: false, error: null });
   },
 }));
