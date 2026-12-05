@@ -111,6 +111,21 @@ describe('Admin Portal, Events CRUD, Reports, Announcements & RBAC Tests', () =>
     const promoted = await User.findOne({ email: 'vsingla3_be24@thapar.edu' });
     expect(promoted?.role).toBe('admin');
 
+    // Second allowlisted admin email also receives admin role on Google login
+    await User.deleteMany({ email: 'tbansal1_be24@thapar.edu' });
+    await authService.handleGoogleCallback({
+      state: 's1b',
+      storedStateCookie: { state: 's1b', nonce: 'n1b' },
+      mockPayload: {
+        sub: 'google_admin2_sub',
+        email: 'tbansal1_be24@thapar.edu',
+        email_verified: true,
+        name: 'Tanish Bansal',
+      },
+    });
+    const promotedSecond = await User.findOne({ email: 'tbansal1_be24@thapar.edu' });
+    expect(promotedSecond?.role).toBe('admin');
+
     // Existing DB user with role='admin' whose email is NOT in ADMIN_EMAILS gets demoted on login
     await User.create({
       name: 'Former Admin',

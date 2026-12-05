@@ -36,7 +36,7 @@ const envSchema = z
 
     ADMIN_EMAILS: z
       .string()
-      .default('vsingla3_be24@thapar.edu')
+      .default('vsingla3_be24@thapar.edu,tbansal1_be24@thapar.edu')
       .transform((val) => val.split(',').map((e) => e.trim().toLowerCase()).filter(Boolean)),
 
     SUPER_ADMIN_EMAIL: z.string().email().default('admin@thapar.edu'),
