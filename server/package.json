@@ -2,6 +2,7 @@
   "name": "notalone-server",
   "version": "1.0.0",
   "description": "Backend API server for NotAlone",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "main": "dist/server.js",

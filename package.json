@@ -2,6 +2,7 @@
   "name": "notalone",
   "version": "1.0.0",
   "description": "NotAlone - Offline college micro-communities and small group activities for TIET",
+  "license": "MIT",
   "private": true,
   "workspaces": [
     "client",

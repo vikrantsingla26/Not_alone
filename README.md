@@ -111,3 +111,8 @@ notalone/
 - [API Specification](docs/api.md)
 - [Architecture & Security Overview](docs/architecture.md)
 - [Production Deployment Guide](docs/deployment.md)
+
+---
+
+## 📄 License
+This project is licensed under the [MIT License](LICENSE).
