@@ -40,34 +40,34 @@ NotAlone is an offline college micro-community platform built exclusively for st
 ## 🚀 Quick Start Guide
 
 ### Prerequisites
-- Node.js v18+ (tested on v24)
-- npm v9+
+- **Node.js v20.19+ or v22.12+** (tested on Node v24)
+- **npm v9+**
+- Optional: MongoDB Atlas URI (or local MongoDB; if neither is set, dev mode automatically boots an in-memory MongoDB instance)
 
 ### 1. Installation
 Clone the repository and install dependencies from the monorepo root:
 ```bash
-git clone <repo-url>
-cd notalone
+git clone https://github.com/vikrantsingla26/Not_alone.git
+cd Not_alone
 npm install
+npm run setup
 ```
+`npm run setup` creates `.env` and `server/.env` from `.env.example` if they don't exist yet (without overwriting existing files).
 
 ### 2. Environment Configuration
-Copy `.env.example` to `.env` in the root and configure credentials:
-```bash
-cp .env.example .env
-```
-Key variables:
+Edit `.env` (or `server/.env`) with your credentials before starting Google Sign-In:
+- `GOOGLE_CLIENT_ID` & `GOOGLE_CLIENT_SECRET`: From Google Cloud Console (`Authorized redirect URI`: `http://localhost:5001/api/v1/auth/google/callback`). See [Google Cloud OAuth Setup Guide](docs/google-oauth-setup.md) if creating your own app, or get `.env` privately from the project owner and ensure your Google email is added under **Test users** in Google Cloud Console.
+- `MONGODB_URI`: MongoDB Atlas connection string (ensure your IP is allowed in MongoDB Atlas **Network Access**), or leave `mongodb://127.0.0.1:27017/notalone` for automatic in-memory dev DB.
 - `ALLOWED_EMAIL_DOMAINS`: `thapar.edu`
-- `GOOGLE_CLIENT_ID` & `GOOGLE_CLIENT_SECRET`: From Google Cloud Console
-- `JWT_ACCESS_SECRET` & `JWT_REFRESH_SECRET`: Secure random secrets
-- `COOKIE_SECRET`: Cookie signing key
+- `ADMIN_EMAILS`: Comma-separated admin emails (`vsingla3_be24@thapar.edu,tbansal1_be24@thapar.edu`)
+- `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `COOKIE_SECRET`: Random secrets (32+ chars in production)
 
 ### 3. Run Development Servers
-Start both the API server (port 5001) and Vite frontend (port 5173) concurrently:
+Start both the API server (`http://localhost:5001`) and Vite frontend (`http://localhost:5173`) concurrently:
 ```bash
 npm run dev
 ```
-*(If no local MongoDB daemon is running, the server automatically boots an in-memory MongoDB instance for seamless local testing).*
+*(If no local MongoDB daemon is running on port 27017, the server automatically boots an in-memory MongoDB instance for local testing).*
 
 ### 4. Running Tests
 Run the test suite across both workspaces:

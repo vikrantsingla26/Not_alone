@@ -9,6 +9,7 @@
     "server"
   ],
   "scripts": {
+    "setup": "node -e \"const fs=require('fs'); for (const p of ['.env','server/.env']) { if (!fs.existsSync(p) && fs.existsSync('.env.example')) { fs.copyFileSync('.env.example', p); console.log('Created', p); } }\"",
     "dev": "concurrently \"npm run dev --workspace=server\" \"npm run dev --workspace=client\"",
     "dev:server": "npm run dev --workspace=server",
     "dev:client": "npm run dev --workspace=client",
@@ -17,6 +18,10 @@
     "test:server": "npm run test --workspace=server",
     "test:client": "npm run test --workspace=client",
     "lint": "npm run lint --workspace=server && npm run lint --workspace=client"
+  },
+  "engines": {
+    "node": ">=20.19.0",
+    "npm": ">=9.0.0"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"
