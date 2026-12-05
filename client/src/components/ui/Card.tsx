@@ -1,5 +1,6 @@
 import React from 'react';
 import { motion, HTMLMotionProps } from 'framer-motion';
+import { twMerge } from 'tailwind-merge';
 
 export interface CardProps extends HTMLMotionProps<'div'> {
   hoverable?: boolean;
@@ -23,9 +24,12 @@ export const Card: React.FC<CardProps> = ({
   return (
     <motion.div
       whileHover={hoverable ? { y: -3, transition: { duration: 0.2, ease: 'easeOut' } } : undefined}
-      className={`bg-white rounded-2xl border border-stone-border shadow-card transition-all duration-200 ${
-        hoverable ? 'hover:shadow-card-hover hover:border-forest/30 cursor-pointer' : ''
-      } ${paddingStyles[padding]} ${className}`}
+      className={twMerge(
+        'bg-white rounded-2xl border border-stone-border shadow-card transition-all duration-200',
+        hoverable ? 'hover:shadow-card-hover hover:border-forest/30 cursor-pointer' : '',
+        paddingStyles[padding],
+        className
+      )}
       {...props}
     >
       {children}

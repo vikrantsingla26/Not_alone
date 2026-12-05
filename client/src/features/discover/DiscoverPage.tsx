@@ -386,7 +386,7 @@ export const DiscoverPage: React.FC = () => {
             <Sparkles className="w-4 h-4" />
             <span>Ready to step out?</span>
           </div>
-          <h2 className="text-2xl sm:text-4xl font-serif tracking-tight">
+          <h2 className="text-2xl sm:text-4xl font-serif text-cream tracking-tight">
             Find an activity that feels right for you.
           </h2>
           <p className="text-xs sm:text-sm text-sage-light/90">
@@ -400,7 +400,7 @@ export const DiscoverPage: React.FC = () => {
             </Button>
           </Link>
           <Link to="/login">
-            <Button variant="outline" className="border-sage/50 text-cream hover:bg-forest-light">
+            <Button variant="outline" className="bg-transparent border-sage/50 text-cream hover:bg-forest-light hover:border-cream">
               Join Community
             </Button>
           </Link>

@@ -447,7 +447,7 @@ export const LandingPage: React.FC = () => {
             <span className="text-xs font-bold uppercase tracking-widest text-sage">
               Join TIET Students
             </span>
-            <h2 className="text-4xl sm:text-6xl font-serif tracking-tight leading-tight">
+            <h2 className="text-4xl sm:text-6xl font-serif text-cream tracking-tight leading-tight">
               Your next connection <br />
               <span className="italic">starts here.</span>
             </h2>

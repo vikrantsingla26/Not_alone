@@ -324,7 +324,9 @@ export const AboutPage: React.FC = () => {
           <p className="text-xs text-stone-muted pt-2">
             Need help or found a bug? Email{' '}
             <a
-              href={`mailto:${SUPPORT_EMAIL}`}
+              href={`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(SUPPORT_EMAIL)}`}
+              target="_blank"
+              rel="noopener noreferrer"
               className="font-semibold text-forest hover:underline"
             >
               {SUPPORT_EMAIL}

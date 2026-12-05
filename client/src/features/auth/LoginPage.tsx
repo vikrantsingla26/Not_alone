@@ -124,7 +124,9 @@ export const LoginPage: React.FC = () => {
               </Link>{' '}
               or email{' '}
               <a
-                href={`mailto:${SUPPORT_EMAIL}`}
+                href={`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(SUPPORT_EMAIL)}`}
+                target="_blank"
+                rel="noopener noreferrer"
                 className="text-forest font-semibold underline"
               >
                 {SUPPORT_EMAIL}

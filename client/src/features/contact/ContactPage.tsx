@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Mail,
+  ExternalLink,
   Bug,
   Send,
   Copy,
@@ -125,9 +126,30 @@ export const ContactPage: React.FC = () => {
       addToast('success', `Copied ${SUPPORT_EMAIL} to clipboard.`);
       setTimeout(() => setCopied(false), 2500);
     } catch {
-      addToast('info', `Email us directly at ${SUPPORT_EMAIL}`);
+      try {
+        const textarea = document.createElement('textarea');
+        textarea.value = SUPPORT_EMAIL;
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textarea);
+        setCopied(true);
+        addToast('success', `Copied ${SUPPORT_EMAIL} to clipboard.`);
+        setTimeout(() => setCopied(false), 2500);
+      } catch {
+        addToast('info', `Email us directly at ${SUPPORT_EMAIL}`);
+      }
     }
   };
+
+  const gmailComposeUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(
+    SUPPORT_EMAIL
+  )}&su=${encodeURIComponent('NotAlone Support / Bug Report')}`;
+  const mailtoUrl = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(
+    'NotAlone Support / Bug Report'
+  )}`;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -196,9 +218,9 @@ export const ContactPage: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Left: Direct Email & Quick Info */}
         <div className="lg:col-span-5 space-y-5">
-          <Card padding="lg" className="bg-forest text-cream border-0 space-y-5 shadow-card">
+          <div className="rounded-2xl bg-forest text-white p-7 sm:p-8 space-y-5 shadow-card">
             <div className="w-11 h-11 rounded-2xl bg-white/15 flex items-center justify-center">
-              <Mail className="w-5 h-5 text-cream" />
+              <Mail className="w-5 h-5 text-white" />
             </div>
 
             <div className="space-y-2">
@@ -206,34 +228,53 @@ export const ContactPage: React.FC = () => {
                 Official Contact Email
               </p>
               <a
-                href={`mailto:${SUPPORT_EMAIL}`}
+                href={gmailComposeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
                 className="text-lg sm:text-xl font-bold font-serif text-white hover:underline break-all block"
               >
                 {SUPPORT_EMAIL}
               </a>
-              <p className="text-xs text-cream/80 leading-relaxed">
+              <p className="text-xs text-cream/90 leading-relaxed">
                 Reach the NotAlone admin team directly by email for bug reports, login questions,
                 feedback, or collaboration ideas.
               </p>
             </div>
 
             <div className="flex flex-wrap gap-2.5 pt-1">
-              <a href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('NotAlone Support / Bug Report')}`}>
-                <Button variant="terracotta" size="sm" leftIcon={<Mail className="w-4 h-4" />}>
-                  Email Admin
+              <a href={gmailComposeUrl} target="_blank" rel="noopener noreferrer">
+                <Button
+                  type="button"
+                  variant="terracotta"
+                  size="sm"
+                  leftIcon={<ExternalLink className="w-3.5 h-3.5" />}
+                >
+                  Open in Gmail
+                </Button>
+              </a>
+              <a href={mailtoUrl}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="bg-transparent border-white/40 text-white hover:bg-white/15 hover:border-white"
+                  leftIcon={<Mail className="w-3.5 h-3.5" />}
+                >
+                  Mail App
                 </Button>
               </a>
               <Button
+                type="button"
                 variant="outline"
                 size="sm"
                 onClick={handleCopyEmail}
-                className="border-white/30 text-white hover:bg-white/10"
-                leftIcon={copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                className="bg-white/15 border-white/30 text-white hover:bg-white/25"
+                leftIcon={copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
               >
-                {copied ? 'Copied' : 'Copy Email'}
+                {copied ? 'Copied!' : 'Copy Email'}
               </Button>
             </div>
-          </Card>
+          </div>
 
           <Card padding="md" className="space-y-4 bg-white border-stone-border">
             <h2 className="text-base font-bold font-serif text-stone-text">

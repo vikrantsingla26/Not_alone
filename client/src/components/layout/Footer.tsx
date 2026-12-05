@@ -29,7 +29,9 @@ export const Footer: React.FC = () => {
               <Mail className="w-3.5 h-3.5 text-terracotta shrink-0" />
               <span>Contact us:</span>
               <a
-                href={`mailto:${SUPPORT_EMAIL}`}
+                href={`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(SUPPORT_EMAIL)}`}
+                target="_blank"
+                rel="noopener noreferrer"
                 className="font-semibold text-forest hover:underline"
               >
                 {SUPPORT_EMAIL}
