@@ -1,0 +1,41 @@
+services:
+  - type: web
+    name: notalone
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: 22.12.0
+      - key: MONGODB_URI
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: COOKIE_SECRET
+        generateValue: true
+      - key: ALLOWED_EMAIL_DOMAINS
+        value: thapar.edu
+      - key: ALLOWED_EXTRA_EMAILS
+        value: ""
+      - key: REQUIRE_HD
+        value: "false"
+      - key: ADMIN_EMAILS
+        value: vsingla3_be24@thapar.edu,tbansal1_be24@thapar.edu
+      - key: SUPER_ADMIN_EMAIL
+        value: vsingla3_be24@thapar.edu
+      - key: CLOUDINARY_CLOUD_NAME
+        value: ""
+      - key: CLOUDINARY_API_KEY
+        value: ""
+      - key: CLOUDINARY_API_SECRET
+        value: ""

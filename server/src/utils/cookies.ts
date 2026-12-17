@@ -6,6 +6,7 @@ export const COOKIE_REFRESH_NAME = 'notalone_refresh';
 export const COOKIE_AUTH_STATE_NAME = 'notalone_auth_state';
 
 const isProd = env.NODE_ENV === 'production';
+const PUBLIC_SUFFIX_HOSTS = new Set(['onrender.com', 'vercel.app', 'github.io', 'herokuapp.com']);
 
 export const getBaseCookieOptions = (): CookieOptions => {
   const options: CookieOptions = {
@@ -14,8 +15,9 @@ export const getBaseCookieOptions = (): CookieOptions => {
     sameSite: 'lax',
   };
 
-  if (isProd && env.ROOT_DOMAIN && env.ROOT_DOMAIN !== 'localhost') {
-    options.domain = `.${env.ROOT_DOMAIN.replace(/^\./, '')}`;
+  const cleanRoot = env.ROOT_DOMAIN?.trim().replace(/^\./, '').toLowerCase();
+  if (isProd && cleanRoot && cleanRoot !== 'localhost' && !PUBLIC_SUFFIX_HOSTS.has(cleanRoot)) {
+    options.domain = `.${cleanRoot}`;
   }
 
   return options;

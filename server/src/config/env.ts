@@ -94,7 +94,7 @@ const envSchema = z
       });
     };
 
-    if (!process.env.MONGODB_URI) {
+    if (!process.env.MONGODB_URI?.trim()) {
       addIssue('MONGODB_URI', 'MONGODB_URI is required in production');
     }
     if (!process.env.JWT_ACCESS_SECRET || val.JWT_ACCESS_SECRET === DEV_DEFAULT_JWT_ACCESS || val.JWT_ACCESS_SECRET.length < 32) {
@@ -119,10 +119,38 @@ const envSchema = z
 
 export type Env = z.infer<typeof envSchema>;
 
+const normalizeEnvForParse = (rawEnv: NodeJS.ProcessEnv): Record<string, string | undefined> => {
+  const normalized: Record<string, string | undefined> = { ...rawEnv };
+  const renderUrl = rawEnv.RENDER_EXTERNAL_URL?.trim().replace(/\/+$/, '');
+  const explicitFrontendUrl = rawEnv.FRONTEND_URL?.trim().replace(/\/+$/, '');
+
+  if (explicitFrontendUrl) {
+    normalized.FRONTEND_URL = explicitFrontendUrl;
+  } else if (renderUrl) {
+    normalized.FRONTEND_URL = renderUrl;
+  } else {
+    delete normalized.FRONTEND_URL;
+  }
+
+  const explicitRedirectUri = rawEnv.GOOGLE_REDIRECT_URI?.trim();
+  if (explicitRedirectUri) {
+    normalized.GOOGLE_REDIRECT_URI = explicitRedirectUri;
+  } else if (
+    rawEnv.NODE_ENV === 'production' &&
+    normalized.FRONTEND_URL?.startsWith('https://')
+  ) {
+    normalized.GOOGLE_REDIRECT_URI = `${normalized.FRONTEND_URL}/api/v1/auth/google/callback`;
+  } else {
+    delete normalized.GOOGLE_REDIRECT_URI;
+  }
+
+  return normalized;
+};
+
 let validatedEnv: Env;
 
 try {
-  validatedEnv = envSchema.parse(process.env);
+  validatedEnv = envSchema.parse(normalizeEnvForParse(process.env));
 } catch (error) {
   if (error instanceof z.ZodError) {
     console.error('❌ Environment validation failed:');

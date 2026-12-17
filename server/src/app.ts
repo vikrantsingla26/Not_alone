@@ -1,4 +1,7 @@
-import express, { Express, Request, Response } from 'express';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import express, { Express, Request, Response, NextFunction } from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
@@ -71,8 +74,8 @@ export const createApp = (): Express => {
   app.use(express.json({ limit: '1mb' }));
   app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
-  // Global Rate Limiter
-  app.use(globalLimiter);
+  // Global Rate Limiter for API endpoints (leave /health & static assets unrestricted)
+  app.use('/api', globalLimiter);
 
   // CSRF Protection on state-changing requests
   app.use(csrfProtection);
@@ -93,6 +96,43 @@ export const createApp = (): Express => {
   app.use('/api/v1/notifications', notificationRoutes);
   app.use('/api/v1/contact', contactRoutes);
   app.use('/api/v1/admin', adminRoutes);
+
+  // Explicit 404 JSON handler for unknown API routes so they never fall through to SPA HTML
+  app.use('/api', (_req: Request, res: Response) => {
+    sendError(res, 'NOT_FOUND', 'The requested resource was not found', 404);
+  });
+
+  // Serve built React frontend in single-origin production deployments (e.g. Render)
+  const currentFileDir = path.dirname(fileURLToPath(import.meta.url));
+  const clientDistPath = path.resolve(currentFileDir, '../../client/dist');
+  const clientIndexPath = path.join(clientDistPath, 'index.html');
+
+  if (env.NODE_ENV === 'production' && fs.existsSync(clientIndexPath)) {
+    app.use(
+      express.static(clientDistPath, {
+        index: false,
+        maxAge: '1d',
+        setHeaders: (res, filePath) => {
+          if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          }
+        },
+      })
+    );
+
+    app.get('*', (req: Request, res: Response, next: NextFunction) => {
+      if (
+        req.path.startsWith('/api') ||
+        req.path.startsWith('/socket.io') ||
+        req.path === '/health' ||
+        path.extname(req.path)
+      ) {
+        return next();
+      }
+      res.setHeader('Cache-Control', 'no-cache');
+      return res.sendFile(clientIndexPath);
+    });
+  }
 
   // 404 Handler for unhandled routes
   app.use((_req: Request, res: Response) => {

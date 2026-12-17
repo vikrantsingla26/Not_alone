@@ -3,7 +3,9 @@ import { io, Socket } from 'socket.io-client';
 const API_ORIGIN =
   import.meta.env.VITE_API_ORIGIN ||
   import.meta.env.VITE_API_URL ||
-  'http://localhost:5001';
+  (typeof window !== 'undefined' && import.meta.env.PROD
+    ? window.location.origin
+    : 'http://localhost:5001');
 
 export const socket: Socket = io(API_ORIGIN, {
   withCredentials: true,

@@ -1,9 +1,16 @@
 import { v2 as cloudinary, UploadApiResponse } from 'cloudinary';
 import { env } from '../config/env.js';
+import { AppError } from '../middleware/errorHandler.js';
 
 let isConfigured = false;
 
-if (env.CLOUDINARY_CLOUD_NAME && env.CLOUDINARY_API_KEY && env.CLOUDINARY_API_SECRET) {
+const hasRealCloudinaryConfig =
+  Boolean(env.CLOUDINARY_CLOUD_NAME && env.CLOUDINARY_API_KEY && env.CLOUDINARY_API_SECRET) &&
+  env.CLOUDINARY_CLOUD_NAME !== 'demo' &&
+  env.CLOUDINARY_API_KEY !== '123456789012345' &&
+  !env.CLOUDINARY_API_SECRET.startsWith('your_');
+
+if (hasRealCloudinaryConfig) {
   cloudinary.config({
     cloud_name: env.CLOUDINARY_CLOUD_NAME,
     api_key: env.CLOUDINARY_API_KEY,
@@ -25,7 +32,11 @@ export const uploadImageBuffer = async (
 ): Promise<UploadResult> => {
   if (!isConfigured) {
     if (env.NODE_ENV === 'production') {
-      throw new Error('Cloudinary storage is required in production');
+      throw new AppError(
+        'Custom image upload is unavailable until Cloudinary credentials are configured on the server.',
+        503,
+        'CLOUDINARY_NOT_CONFIGURED'
+      );
     }
     // In local development or test without Cloudinary keys, generate a base64 data URI
     const base64 = buffer.toString('base64');
